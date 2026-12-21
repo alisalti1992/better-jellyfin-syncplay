@@ -16,13 +16,13 @@ It is a Jellyfin plugin for **Jellyfin 12.4 or newer**. It replaces the SyncPlay
 
 ## Install
 
-1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add:
+1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories → New Repository** and add:
 
    ```
    https://raw.githubusercontent.com/alisalti1992/better-jellyfin-syncplay/main/manifest.json
    ```
 
-2. Install **Better SyncPlay** from the catalogue and restart Jellyfin.
+2. Go back to **Plugins**, click **Available**, open **Better SyncPlay** and click **Install**. Then restart Jellyfin from the dashboard.
 3. Reload Jellyfin in your browser. Films and episodes now have a **Watch together** button.
 
 Settings are under **Dashboard → Plugins → Better SyncPlay**.
