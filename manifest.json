@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "5d0c7f3e-0b7e-4c1f-9f55-6a1d2f8e4b90",
+    "name": "Better SyncPlay",
+    "overview": "Watch together in the browser with an invite link",
+    "description": "Invite link, one shared clock, and everyone picks their own version, sound and subtitles.",
+    "owner": "alisalti1992",
+    "category": "General",
+    "versions": [
+      {
+        "version": "0.1.0.0",
+        "changelog": "First version: invite link, shared clock, own version, sound and subtitles for everyone.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/alisalti1992/better-jellyfin-syncplay/releases/download/v0.1.0.0/better-syncplay_0.1.0.0.zip",
+        "checksum": "5ba4b9839c479ec55521baf265ddf64b",
+        "timestamp": "2026-12-21T12:15:33Z"
+      }
+    ]
+  }
+]
