@@ -4,72 +4,104 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0c0b10">
 <title>Watch party</title>
 <link rel="stylesheet" href="../assets/party.css?v=__V__">
 </head>
 <body>
-<div id="stage">
+<div id="stage" inert>
   <video id="video" playsinline webkit-playsinline preload="auto"></video>
-  <div id="subs" aria-live="off"></div>
-  <div id="wait" hidden><div class="spin"></div><p id="waitText"></p></div>
+  <div id="subs"><span></span></div>
+  <div id="shade"></div>
 
-  <header id="top" class="bar">
+  <header id="top">
+    <button id="leave" class="ib" data-icon="back" data-tip="Leave the party" aria-label="Leave the party"></button>
     <div class="titles"><strong id="title"></strong><span id="status"></span></div>
-    <button id="invite" class="solid">Copy invite link</button>
-    <button id="peopleBtn" aria-expanded="false" aria-controls="people"><span id="count">1</span> watching</button>
+    <button id="faces" aria-label="People in this party"></button>
+    <button id="invite" class="pill"><i data-icon="link"></i><span>Invite</span></button>
   </header>
 
-  <footer id="bottom" class="bar">
-    <div id="seekRow"><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the film"><span id="total">0:00</span></div>
+  <button id="big" data-icon="play" aria-label="Play for everyone" hidden></button>
+  <div id="flash" aria-hidden="true"></div>
+  <div id="wait" hidden><div class="ring"><b id="waitFace"></b></div><p id="waitText"></p></div>
+  <button id="nextCard" hidden><small>Up next</small><strong id="nextName"></strong><span>Play next episode</span></button>
+
+  <footer id="bottom">
+    <div id="seekBox"><output id="tip" hidden></output><input id="seek" type="range" min="0" max="1000" value="0" step="0.1" aria-label="Position in the film"></div>
     <div id="buttons">
-      <button id="play" class="icon" aria-label="Play for everyone"></button>
-      <button id="back" class="text" aria-label="Back 10 seconds for everyone">−10 s</button>
-      <button id="fwd" class="text" aria-label="Forward 10 seconds for everyone">+10 s</button>
-      <button id="mute" class="icon" aria-label="Mute"></button>
-      <input id="volume" type="range" min="0" max="1" step="0.02" aria-label="Volume, only for you">
+      <button id="play" class="ib main" data-icon="play" aria-label="Play for everyone"></button>
+      <button id="back" class="ib" data-icon="back10" data-tip="Back 10 seconds" aria-label="Back 10 seconds for everyone"></button>
+      <button id="fwd" class="ib" data-icon="fwd10" data-tip="Forward 10 seconds" aria-label="Forward 10 seconds for everyone"></button>
+      <div id="sound"><button id="mute" class="ib" data-icon="sound" data-tip="Mute" aria-label="Mute"></button><input id="volume" type="range" min="0" max="1" step="0.02" aria-label="Volume, only for you"></div>
+      <span id="time"><span id="now">0:00</span> / <span id="total">0:00</span></span>
       <span class="gap"></span>
-      <button id="prevEp" class="text" hidden>Previous episode</button>
-      <button id="nextEp" class="text" hidden>Next episode</button>
-      <button id="optionsBtn" class="text" aria-expanded="false" aria-controls="options">Version &amp; subtitles</button>
-      <button id="full" class="icon" aria-label="Full screen"></button>
+      <button id="prevEp" class="ib" data-icon="prev" data-tip="Previous episode" aria-label="Previous episode" hidden></button>
+      <button id="nextEp" class="ib" data-icon="next" data-tip="Next episode" aria-label="Next episode" hidden></button>
+      <button id="openSubs" class="ib" data-icon="cc" data-tip="Subtitles" aria-label="Subtitles" aria-controls="drawer"></button>
+      <button id="openVersion" class="ib" data-icon="tune" data-tip="Version and sound" aria-label="Version and sound" aria-controls="drawer"></button>
+      <button id="full" class="ib" data-icon="full" data-tip="Full screen" aria-label="Full screen"></button>
     </div>
   </footer>
 
-  <aside id="people" class="panel" hidden>
-    <h2>In this party</h2>
-    <ul id="members"></ul>
-    <div id="hostBox" hidden>
-      <label><input type="checkbox" id="optControl"> Everyone can pause and skip</label>
-      <label><input type="checkbox" id="optWait"> Wait when someone is loading</label>
-      <button id="end" class="danger">End party for everyone</button>
+  <aside id="drawer" aria-label="Options" inert>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-version" aria-controls="pane-version">Version</button>
+      <button role="tab" id="tab-subs" aria-controls="pane-subs">Subtitles</button>
+      <button role="tab" id="tab-people" aria-controls="pane-people">People</button>
+      <button id="closeDrawer" class="ib" data-icon="close" aria-label="Close"></button>
     </div>
-  </aside>
-
-  <aside id="options" class="panel" hidden>
-    <h2>Only for you</h2>
-    <label>Version<select id="version"></select></label>
-    <p id="versionNote" class="note" hidden></p>
-    <label>Sound<select id="audio"></select></label>
-    <label>Subtitles<select id="subtitle"></select></label>
-    <div class="row" id="subRow"><span>Subtitle size</span><span class="step"><button data-size="-1" aria-label="Smaller subtitles">−</button><output id="sizeOut"></output><button data-size="1" aria-label="Larger subtitles">+</button></span></div>
-    <div class="row" id="subDelayRow"><span>Subtitles earlier / later</span><span class="step"><button data-delay="-250" aria-label="Subtitles earlier">−</button><output id="delayOut"></output><button data-delay="250" aria-label="Subtitles later">+</button></span></div>
-    <div class="row"><span>My film ahead / behind</span><span class="step"><button data-nudge="-100" aria-label="Move my film back">−</button><output id="nudgeOut"></output><button data-nudge="100" aria-label="Move my film ahead">+</button></span></div>
-    <label>Quality<select id="quality">
-      <option value="">Original</option><option value="8000000">8 Mbit/s</option><option value="4000000">4 Mbit/s</option><option value="2000000">2 Mbit/s</option><option value="1000000">1 Mbit/s, slow connection</option>
-    </select></label>
-    <p id="tech" class="note"></p>
+    <section id="pane-version" role="tabpanel" aria-labelledby="tab-version">
+      <p class="hint">Only changes what you see. The others keep their own.</p>
+      <div id="versions" role="radiogroup" aria-label="Version"></div>
+      <h3 id="audioHead">Sound</h3><div id="audios" role="radiogroup" aria-label="Sound"></div>
+      <h3>Quality</h3>
+      <div id="qualities" class="chips" role="radiogroup" aria-label="Quality"></div>
+      <p id="tech" class="hint"></p>
+      <h3>Fine-tuning</h3>
+      <div class="row"><span>My film<small>Move it if you hear a friend laugh too early</small></span><span class="step"><button data-nudge="-100" aria-label="Move my film back">−</button><output id="nudgeOut"></output><button data-nudge="100" aria-label="Move my film ahead">+</button></span></div>
+    </section>
+    <section id="pane-subs" role="tabpanel" aria-labelledby="tab-subs">
+      <p class="hint">Only you see these.</p>
+      <div id="subtitles" role="radiogroup" aria-label="Subtitles"></div>
+      <h3>Look and timing</h3>
+      <div class="row"><span>Size</span><span class="step"><button data-size="-1" aria-label="Smaller subtitles">−</button><output id="sizeOut"></output><button data-size="1" aria-label="Larger subtitles">+</button></span></div>
+      <div class="row"><span>Timing<small>+ shows them later</small></span><span class="step"><button data-delay="-250" aria-label="Subtitles earlier">−</button><output id="delayOut"></output><button data-delay="250" aria-label="Subtitles later">+</button></span></div>
+      <label class="row"><span>Dark background</span><input type="checkbox" class="switch" id="subBox"></label>
+    </section>
+    <section id="pane-people" role="tabpanel" aria-labelledby="tab-people">
+      <ul id="members"></ul>
+      <div id="hostBox" hidden>
+        <h3>Party settings</h3>
+        <label class="row"><span>Everyone can pause and skip</span><input type="checkbox" class="switch" id="optControl"></label>
+        <label class="row"><span>Wait when someone is loading</span><input type="checkbox" class="switch" id="optWait"></label>
+        <label class="row"><span>Friends can join without a Jellyfin account</span><input type="checkbox" class="switch" id="optGuests"></label>
+        <button id="end" class="danger"><i data-icon="trash"></i>Delete this party</button>
+      </div>
+    </section>
   </aside>
 </div>
 
 <main id="door">
-  <form id="joinForm">
-    <h1 id="doorTitle">Watch party</h1>
-    <p id="doorText"></p>
-    <label id="nameRow">Your name<input id="name" maxlength="24" autocomplete="nickname" required></label>
-    <button class="solid" id="joinBtn">Join</button>
-  </form>
+  <img id="doorBack" alt="" hidden>
+  <div id="doorCard">
+    <img id="doorPoster" alt="" hidden>
+    <form id="joinForm">
+      <p id="doorBy"></p>
+      <h1 id="doorTitle">Watch party</h1>
+      <p id="doorMeta"></p>
+      <div id="doorPeople" hidden></div>
+      <div id="loginRow" hidden>
+        <p class="hint">Sign in with your account on this Jellyfin server to join.</p>
+        <label>Username<input id="user" autocomplete="username" autocapitalize="none"></label>
+        <label>Password<input id="pass" type="password" autocomplete="current-password"></label>
+      </div>
+      <label id="nameRow">Your name, as the others see it<input id="name" maxlength="24" autocomplete="nickname" required></label>
+      <p id="doorError" role="alert" hidden></p>
+      <button class="solid" id="joinBtn">Join the party</button>
+    </form>
+  </div>
 </main>
-<div id="toast" role="status" hidden></div>
+<div id="toasts" role="status"></div>
 <script src="../assets/hls.min.js?v=__V__"></script>
 <script src="../assets/party.js?v=__V__"></script>
 </body>

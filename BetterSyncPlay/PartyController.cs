@@ -16,13 +16,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BetterSyncPlay;
 
-public record CreateRequest(Guid ItemId, double PositionMs);
+public record CreateRequest(Guid ItemId, double PositionMs, bool? AllowGuests, bool? EveryoneControls);
 
 public record JoinRequest(string? Name, string? HostKey);
 
 public record CommandRequest(string Type, double? PosMs);
 
-public record SettingsRequest(bool? EveryoneControls, bool? WaitForAll);
+public record SettingsRequest(bool? EveryoneControls, bool? WaitForAll, bool? AllowGuests);
 
 public record ReportRequest(int Epoch, bool Ready, bool Busy, double? Drift, string? Watching);
 
@@ -47,8 +47,6 @@ public partial class PartyController(
         [".html"] = "text/html; charset=utf-8",
         [".svg"] = "image/svg+xml"
     };
-
-    private static bool GuestsAllowed => Plugin.Instance?.Configuration.AllowGuests ?? true;
 
     [HttpGet("assets/{name}")]
     [AllowAnonymous]
@@ -110,11 +108,13 @@ public partial class PartyController(
         var owner = user.Id.ToString("N");
         if (parties.All().FirstOrDefault(p => p.OwnerId == owner && p.ItemId == item.Id) is { } running)
         {
+            running.Settings(req.EveryoneControls, null, req.AllowGuests);
             return Ok(new { code = running.Code, hostKey = running.HostKey });
         }
 
         var party = parties.Create(owner, user.Username);
         party.SetItem(item.Id, TitleOf(item), Ms(item.RunTimeTicks), Math.Max(0, req.PositionMs));
+        party.Settings(req.EveryoneControls ?? true, true, req.AllowGuests ?? false);
         _ = Versions(video);
         return Ok(new { code = party.Code, hostKey = party.HostKey });
     }
@@ -124,7 +124,47 @@ public partial class PartyController(
     public ActionResult Mine()
     {
         var id = CurrentUser()?.Id.ToString("N");
-        return Ok(parties.All().Where(p => id is not null && p.OwnerId == id).Select(p => new { code = p.Code, title = p.Title, hostKey = p.HostKey, people = p.Members.Count }));
+        return Ok(parties.All().Where(p => id is not null && p.OwnerId == id).OrderByDescending(p => p.Members.Count).ThenByDescending(p => p.IdleSince)
+            .Select(p => new { code = p.Code, title = p.Title, itemId = p.ItemId.ToString("N"), hostKey = p.HostKey, names = p.Names, allowGuests = p.AllowGuests, positionMs = p.Position(), durationMs = p.DurationMs }));
+    }
+
+    [HttpDelete("Parties/{code}")]
+    [Authorize]
+    public ActionResult Delete(string code)
+    {
+        var user = CurrentUser();
+        if (user is null || parties.Get(code) is not { } p || (p.OwnerId != user.Id.ToString("N") && !User.IsInRole("Administrator")))
+        {
+            return NotFound();
+        }
+
+        Finish(p);
+        return NoContent();
+    }
+
+    [HttpGet("p/{code}/image/{kind}")]
+    [AllowAnonymous]
+    public async Task<ActionResult> Image(string code, string kind)
+    {
+        if (parties.Get(code) is not { } p || library.GetItemById(p.ItemId) is not { } item)
+        {
+            return NotFound();
+        }
+
+        // An episode borrows the pictures of its series.
+        BaseItem? series = item is Episode e ? e.Series : null;
+        var found = kind switch
+        {
+            "poster" => (Item: series ?? item, Type: ImageType.Primary, Width: 480),
+            "backdrop" => (Item: item.HasImage(ImageType.Backdrop) || series is null ? item : series, Type: ImageType.Backdrop, Width: 1920),
+            _ => (Item: null, Type: ImageType.Primary, Width: 0)
+        };
+        if (found.Item is null || !found.Item.HasImage(found.Type))
+        {
+            return NotFound();
+        }
+
+        return await Forward($"Items/{found.Item.Id:N}/Images/{found.Type}?maxWidth={found.Width}&quality=85", "bsp-images", "public, max-age=3600").ConfigureAwait(false);
     }
 
     [HttpGet("p/{code}/info")]
@@ -132,7 +172,25 @@ public partial class PartyController(
     public ActionResult Info(string code)
     {
         var p = parties.Get(code);
-        return p is null ? NotFound() : Ok(new { title = p.Title, owner = p.HostName ?? Shown(p.OwnerName) ?? "A friend", people = p.Members.Count, guests = GuestsAllowed, signedIn = CurrentUser() is not null, user = Shown(CurrentUser()?.Username) });
+if (p is null)
+        {
+            return NotFound();
+        }
+
+        var user = CurrentUser();
+        var item = library.GetItemById(p.ItemId);
+        return Ok(new
+        {
+            title = p.Title,
+            owner = p.HostName ?? Shown(p.OwnerName) ?? "A friend",
+            names = p.Names,
+            guests = p.AllowGuests,
+            signedIn = user is not null,
+            user = Shown(user?.Username),
+            durationMs = p.DurationMs,
+            genres = (item is Episode e ? e.Series?.Genres : item?.Genres)?.Take(3) ?? [],
+            overview = item?.Overview
+        });
     }
 
     [HttpPost("p/{code}/join")]
@@ -146,7 +204,7 @@ public partial class PartyController(
         }
 
         var user = CurrentUser();
-        if (user is null && !GuestsAllowed)
+        if (user is null && !p.AllowGuests && !(req.HostKey is not null && req.HostKey == p.HostKey))
         {
             return Unauthorized();
         }
@@ -247,7 +305,7 @@ public partial class PartyController(
             return StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        p.Settings(req.EveryoneControls, req.WaitForAll);
+        p.Settings(req.EveryoneControls, req.WaitForAll, req.AllowGuests);
         return NoContent();
     }
 
@@ -278,12 +336,7 @@ public partial class PartyController(
             return StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        foreach (var x in p.Members.Values)
-        {
-            StopEncoding(x);
-        }
-
-        parties.Remove(p);
+        Finish(p);
         return NoContent();
     }
 
@@ -333,9 +386,12 @@ public partial class PartyController(
                 width = v.Source.VideoStream?.Width,
                 fps = v.Source.VideoStream?.RealFrameRate,
                 durationMs = Ms(v.Source.RunTimeTicks),
-                checking = !v.Offset.IsCompleted,
-                offsetMs = v.Offset.IsCompletedSuccessfully ? v.Offset.Result.Ms : 0,
-                note = v.Offset.IsCompletedSuccessfully ? v.Offset.Result.Note : string.Empty,
+                checking = !v.Timing.IsCompleted,
+                offsetMs = v.Timing.IsCompletedSuccessfully ? v.Timing.Result.OffsetMs : 0,
+                speed = v.Timing.IsCompletedSuccessfully ? v.Timing.Result.Speed : 1,
+                note = v.Timing.IsCompletedSuccessfully ? v.Timing.Result.Note : string.Empty,
+                codec = v.Source.VideoStream?.Codec,
+                bitrate = v.Source.Bitrate,
                 audio = v.Source.MediaStreams.Where(s => s.Type == MediaStreamType.Audio).Select(s => new { index = s.Index, language = s.Language, title = s.DisplayTitle, isDefault = s.IsDefault }),
                 subtitles = v.Source.MediaStreams.Where(s => s.Type == MediaStreamType.Subtitle).Select(s => new { index = s.Index, language = s.Language, title = s.DisplayTitle, text = s.IsTextSubtitleStream, forced = s.IsForced })
             })
@@ -522,7 +578,7 @@ public partial class PartyController(
         };
     }
 
-    private async Task<ActionResult> Forward(string pathAndQuery, string device)
+    private async Task<ActionResult> Forward(string pathAndQuery, string device, string cache = "private, no-store")
     {
         var ct = HttpContext.RequestAborted;
         try
@@ -534,7 +590,7 @@ public partial class PartyController(
             }
 
             var type = res.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
-            Response.Headers.CacheControl = "private, no-store";
+            Response.Headers.CacheControl = cache;
             if (type.Contains("mpegurl", StringComparison.OrdinalIgnoreCase) || type.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
             {
                 return Content(Loopback.StripKey(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false)), type);
@@ -555,6 +611,16 @@ public partial class PartyController(
         {
             return new EmptyResult();
         }
+    }
+
+    private void Finish(Party p)
+    {
+        foreach (var m in p.Members.Values.ToArray())
+        {
+            StopEncoding(m);
+        }
+
+        parties.Remove(p);
     }
 
     private void StopEncoding(Member m)
@@ -588,16 +654,17 @@ public partial class PartyController(
     private Jellyfin.Database.Implementations.Entities.User? CurrentUser()
         => Guid.TryParse(User.FindFirst("Jellyfin-UserId")?.Value, out var id) && id != Guid.Empty ? users.GetUserById(id) : null;
 
-    private List<(MediaSourceInfo Source, Task<Offset> Offset)> Versions(Video video)
+    private List<(MediaSourceInfo Source, Task<Timing> Timing)> Versions(Video video)
     {
         var all = sources.GetStaticMediaSources(video, false).Where(s => s.Type != MediaSourceType.Placeholder).ToList();
 
         // The film's own file is the reference: the party's clock runs in its time.
         var own = video.Id.ToString("N");
         var reference = all.FirstOrDefault(s => s.Id == own) ?? all.FirstOrDefault();
-        return all.Select(s => (s, s == reference || reference is null || s.Protocol != MediaProtocol.File || reference.Protocol != MediaProtocol.File
-            ? Task.FromResult(new Offset(0, true, string.Empty))
-            : offsets.Find(reference.Path, s.Path, Math.Min(Ms(reference.RunTimeTicks), Ms(s.RunTimeTicks))))).ToList();
+        static int Channels(MediaSourceInfo s) => s.MediaStreams.FirstOrDefault(x => x.Type == MediaStreamType.Audio)?.Channels ?? 0;
+        return all.Select(s => (s, s == reference || reference is null || s.Protocol != MediaProtocol.File || reference.Protocol != MediaProtocol.File || Channels(s) == 0 || Channels(reference) == 0
+            ? Task.FromResult(Timing.Same)
+            : offsets.Find(reference.Path, Channels(reference), s.Path, Channels(s), Math.Min(Ms(reference.RunTimeTicks), Ms(s.RunTimeTicks))))).ToList();
     }
 
     private Episode? Neighbour(Party p, int step)

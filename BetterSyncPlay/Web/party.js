@@ -8,33 +8,56 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('bsp-' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('bsp-' + k, JSON.stringify(v)); } catch { /* private window */ } }
 };
-const ICON = {
-  play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
-  pause: '<svg viewBox="0 0 24 24"><path d="M6 4.5h4v15H6zm8 0h4v15h-4z"/></svg>',
-  sound: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.5v-15L8 9zm11.5-.8v7.6a4.5 4.5 0 0 0 0-7.6z"/></svg>',
-  muted: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.5v-15L8 9zm17.4.9-1.3-1.3-2.1 2.1-2.1-2.1-1.3 1.3 2.1 2.1-2.1 2.1 1.3 1.3 2.1-2.1 2.1 2.1 1.3-1.3-2.1-2.1z"/></svg>',
-  full: '<svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg>'
+const P = {
+  play: '<path class="f" d="M7.5 4.6v14.8c0 .7.8 1.1 1.4.7l11-7.4a.85.85 0 0 0 0-1.4l-11-7.4c-.6-.4-1.4 0-1.4.7z"/>',
+  pause: '<rect class="f" x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect class="f" x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/>',
+  back10: '<path d="M4.5 5v4.5H9"/><path d="M4.9 9.3A8 8 0 1 1 4 13"/><path stroke-width="1.6" d="M9.4 11v5M12.4 12.6a1.6 1.6 0 0 1 3.2 0v1.8a1.6 1.6 0 0 1-3.2 0z"/>',
+  fwd10: '<path d="M19.5 5v4.5H15"/><path d="M19.1 9.3A8 8 0 1 0 20 13"/><path stroke-width="1.6" d="M8.6 11v5M11.6 12.6a1.6 1.6 0 0 1 3.2 0v1.8a1.6 1.6 0 0 1-3.2 0z"/>',
+  sound: '<path d="M4 9.5v5h3.4l4.6 4v-13l-4.6 4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+  muted: '<path d="M4 9.5v5h3.4l4.6 4v-13l-4.6 4z"/><path d="m16 9.5 5 5m0-5-5 5"/>',
+  prev: '<path class="f" d="M18.5 6v12l-9-6z"/><path d="M6 6v12"/>', next: '<path class="f" d="M5.5 6v12l9-6z"/><path d="M18 6v12"/>',
+  cc: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11.5h4M14 11.5h3M7 15h2M12 15h5"/>',
+  tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  full: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/>',
+  back: '<path d="M19 12H5.5M11.5 6l-6 6 6 6"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.3 11v5M13.7 11v5"/>'
 };
+const icon = (el, n) => { if (el.dataset.now !== n) { el.dataset.now = n; el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`; } };
+for (const e of document.querySelectorAll('[data-icon]')) icon(e, e.dataset.icon);
+const COLOURS = ['#c792ea', '#7fc8f8', '#ffb86b', '#8fe0a8', '#ff9eb5', '#f3e08a', '#9fb4ff', '#6fe0d2'];
+const seen = [];                                    // everyone gets the next colour, so neighbours never look alike
+const colour = n => { let i = seen.indexOf(n); if (i < 0) i = seen.push(n) - 1; return COLOURS[i % COLOURS.length]; };
+const face = (n, cls = '') => { const f = document.createElement('span'); f.className = 'face ' + cls; f.style.setProperty('--c', colour(n)); f.textContent = ([...n.trim()][0] || '?').toUpperCase(); f.title = n; return f; };
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids.filter(k => k !== null && k !== undefined && k !== '')); return e; };
 
 let me = null, state = null, media = null, events = null, hls = null;
 let choice = { version: null, audio: null, subtitle: null, burn: null };
-let loaded = { item: null, version: null, offset: 0, mode: '', reasons: '' };
+let loaded = { item: null, version: null, offset: 0, speed: 1, shift: 0, mode: '', reasons: '' };
 let loadId = 0, retries = 0, switching = false;
 let nudge = 0, subDelay = 0, subSize = store.get('size', 0), quality = store.get('quality', '');
-let cues = [], dragging = false;
+let cues = [], dragging = false, tab = 'version';
 
 // ---------- server calls ----------
-const token = (() => {
+let token = (() => {
   try {
+    const own = sessionStorage.getItem('bsp-token'); if (own) return own;
     const c = JSON.parse(localStorage.getItem('jellyfin_credentials') || '{}');
     const s = (c.Servers || []).filter(x => x.AccessToken).sort((a, b) => (b.DateLastAccessed || 0) - (a.DateLastAccessed || 0))[0];
     return s ? s.AccessToken : null;
   } catch { return null; }
 })();
-async function call(path, body, method) {
+async function call(path, body, signed) {
   const headers = { 'Content-Type': 'application/json' };
-  if (token && !me) headers.Authorization = `MediaBrowser Token="${token}"`;
-  return fetch(path, { method: method || (body ? 'POST' : 'GET'), headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  if (token && (signed || !me)) headers.Authorization = `MediaBrowser Token="${token}"`;
+  return fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+}
+async function signIn(user, pass) {
+  let id = store.get('device', null); if (!id) store.set('device', id = 'bsp-' + Math.random().toString(36).slice(2));
+  const r = await fetch('../../Users/AuthenticateByName', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `MediaBrowser Client="Better SyncPlay", Device="Browser", DeviceId="${id}", Version="1"` }, body: JSON.stringify({ Username: user, Pw: pass }) });
+  if (!r.ok) return false;
+  token = (await r.json()).AccessToken; try { sessionStorage.setItem('bsp-token', token); } catch { /* private window */ }
+  return true;
 }
 const mine = p => api(`${me.key}/${p}`);
 
@@ -67,7 +90,10 @@ const clock = {
 // ---------- where the film should be ----------
 const running = () => state && state.playing && !state.holding;
 const partyMs = () => !state ? 0 : Math.min(state.durationMs || Infinity, running() ? state.posMs + Math.max(0, clock.now() - state.atMs) : state.posMs);
-const wantMs = () => partyMs() + loaded.offset + nudge;
+const wantMs = () => loaded.offset + loaded.speed * partyMs() + nudge - loaded.shift;
+const filmAt = sec => (sec * 1000 + loaded.shift - loaded.offset) / loaded.speed;      // the other way round
+// Up to 0.5% the sound is simply resampled (cleanest); beyond that the browser keeps the pitch.
+function setRate(r) { const keep = Math.abs(r - 1) > 0.005; if (video.preservesPitch !== keep) video.preservesPitch = keep; if (Math.abs(video.playbackRate - r) > 0.0004) video.playbackRate = r; }
 
 // ---------- keeping in step ----------
 // Small differences are closed by playing up to 8% faster or slower (the pitch stays the same, nobody notices).
@@ -76,7 +102,7 @@ const sync = { correcting: false, lead: 250, aimed: 0, fresh: false, tries: 0, l
 function jump(ms, lead = 0) {
   const sec = Math.max(0, (ms + lead) / 1000);
   sync.lastSeek = performance.now(); sync.aimed = lead; sync.fresh = lead > 0; sync.avg = [];
-  video.playbackRate = 1; sync.correcting = false;
+  setRate(loaded.speed); sync.correcting = false;
   try { video.currentTime = Math.min(sec, isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : sec); } catch { /* not loaded yet */ }
 }
 function tick() {
@@ -101,10 +127,9 @@ function tick() {
     sync.tries = 0;
   }
   if (abs > 1500 && since > 2500) { sync.tries = 0; jump(want, sync.lead); return; }
-  if (sync.correcting ? abs < 12 : abs < 40) { if (sync.correcting) { video.playbackRate = 1; sync.correcting = false; } return; }
+  if (sync.correcting ? abs < 12 : abs < 40) { if (sync.correcting) { setRate(loaded.speed); sync.correcting = false; } return; }
   sync.correcting = true;
-  const rate = 1 - Math.max(-0.08, Math.min(0.08, d / 1500));
-  if (Math.abs(video.playbackRate - rate) > 0.003) video.playbackRate = rate;
+  setRate(loaded.speed * (1 - Math.max(-0.08, Math.min(0.08, d / 1500))));
 }
 let blocked = false;
 function start() {
@@ -130,8 +155,8 @@ function report(force) {
 }
 const watching = () => {
   const v = version(); if (!v) return null;
-  const a = v.audio.find(x => x.index === choice.audio), s = $('subtitle').selectedOptions[0];
-  return [a && (lang(a.language) || a.title), s && s.value ? 'subtitles: ' + s.dataset.short : null].filter(Boolean).join(' · ') || v.name;
+  const a = v.audio.find(x => x.index === choice.audio), s = subs().find(x => x.key === (choice.subtitle || (choice.burn !== null ? `${v.id}:${choice.burn}` : '')));
+  return [...new Set([label(v), a && lang(a.language), s && s.name + ' subtitles'].filter(Boolean))].join(' · ');
 };
 const version = () => media && media.versions.find(v => v.id === choice.version);
 
@@ -159,13 +184,20 @@ async function load(forceHls) {
   const how = await r.json();
   if (id !== loadId) return;
   if (hls) { hls.destroy(); hls = null; }
-  loaded = { item, version: v.id, offset: v.offsetMs || 0, mode: how.mode, reasons: how.reasons };
+  loaded = { item, version: v.id, offset: v.offsetMs || 0, speed: v.speed || 1, shift: 0, mode: how.mode, reasons: how.reasons };
   const at = Math.max(0, wantMs()) / 1000, url = api(how.url);
   const ready = () => { if (id !== loadId) return; switching = false; sync.tries = 0; jump(wantMs(), running() ? sync.lead : 0); paintTech(); };
   if (how.mode === 'direct' || !(window.Hls && Hls.isSupported())) {
     video.src = url; video.addEventListener('loadedmetadata', ready, { once: true }); video.load();
   } else {
     hls = new Hls({ startPosition: at, maxBufferLength: 40, maxMaxBufferLength: 90, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 60000, maxLoadTimeMs: 120000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 8, retryDelayMs: 800, maxRetryDelayMs: 8000 } } } });
+    // A converted stream that starts in the middle is placed by the decoding time of its first picture, which is a few
+    // pictures early. Without this, whoever joins late would be 40 to 80 ms behind for the whole film.
+    hls.on(Hls.Events.INIT_PTS_FOUND, (_, d) => {
+      const ms = d.initPTS / d.timescale * 1000;
+      if (id !== loadId || !(Math.abs(ms) < 500)) return;
+      loaded.shift = ms; if (!switching && !running()) jump(wantMs());
+    });
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (!d.fatal || id !== loadId) return;
       if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries++ < 3) hls.recoverMediaError();
@@ -202,8 +234,8 @@ async function openItem() {
   const a = v.audio.find(x => wantLang && x.language === wantLang) || v.audio.find(x => x.isDefault) || v.audio[0];
   choice.audio = a ? a.index : null; choice.subtitle = null; choice.burn = null; nudge = 0; subDelay = 0; cues = [];
   paintOptions();
-  if (wantSub) { const o = [...$('subtitle').options].find(x => x.dataset.lang === wantSub && !x.dataset.burn); if (o) { $('subtitle').value = o.value; await pickSubtitle(false); } }
-  $('prevEp').hidden = !(me.host && media.prev); $('nextEp').hidden = !(me.host && media.next);
+  const s = wantSub && subs().find(x => x.lang === wantSub && !x.burn); if (s) await pickSubtitle(s.key, false);
+  $('prevEp').hidden = !(me.host && media.prev); $('nextEp').hidden = !(me.host && media.next); $('nextName').textContent = media.next || '';
   retries = 0; load(); waitForOffsets();
 }
 async function waitForOffsets() {                   // the server is still comparing the versions' sound
@@ -211,28 +243,36 @@ async function waitForOffsets() {                   // the server is still compa
   for (let i = 0; i < 90 && media && media.versions.some(v => v.checking) && item === state.itemId; i++) {
     await new Promise(r => setTimeout(r, 2000));
     if (item !== state.itemId || !await getMedia()) return;
-    const v = version(); if (v && loaded.version === v.id) loaded.offset = v.offsetMs || 0;
-    paintNote();
+    const v = version(); if (v && loaded.version === v.id && (loaded.offset !== (v.offsetMs || 0) || loaded.speed !== (v.speed || 1))) { loaded.offset = v.offsetMs || 0; loaded.speed = v.speed || 1; setRate(loaded.speed); }
+    paintOptions();
   }
 }
 
 // ---------- subtitles ----------
-async function pickSubtitle(remember) {
-  const o = $('subtitle').selectedOptions[0], had = choice.burn;
+const NOISE = /^(subrip|srt|ass|ssa|webvtt|vtt|mov_text|ttml|pgssub|dvdsub|dvbsub|external|default|forced|text)$/i;
+const words = (t, l) => (t || '').split(' - ').filter(x => x && !NOISE.test(x.trim()) && x.trim().toLowerCase() !== (l || '').toLowerCase()).join(' · ');
+function subs() {
+  const v = version(), list = []; if (!v) return list;
+  for (const x of [v, ...media.versions.filter(y => y !== v)]) for (const s of x.subtitles) {
+    if (!s.text && x !== v) continue;              // picture subtitles only exist inside their own file
+    const l = lang(s.language), name = l || words(s.title) || 'Unknown language';
+    list.push({ key: `${x.id}:${s.index}`, name, lang: s.language || '', burn: s.text ? null : s.index, more: [l && words(s.title, l), s.forced && 'signs and songs only', x !== v && `from ${label(x)}`, !s.text && 'picture subtitles, the server adds them'].filter(Boolean).join(' · ') });
+  }
+  return list;
+}
+async function pickSubtitle(key, remember) {
+  const s = subs().find(x => x.key === key), had = choice.burn;
   cues = []; choice.subtitle = null; choice.burn = null;
-  if (remember) store.set('sublang', o && o.dataset.lang ? o.dataset.lang : null);
-  if (o && o.value) {
-    const [v, i] = o.value.split(':');
-    if (o.dataset.burn) choice.burn = +i;
-    else {
-      choice.subtitle = o.value;
-      const r = await call(mine(`sub/${v}/${i}`)).catch(() => null);
-      if (choice.subtitle !== o.value) return;
-      if (r && r.ok) cues = parse(await r.text()); else toast('These subtitles did not load.');
-    }
+  if (remember) store.set('sublang', s ? s.lang || null : null);
+  if (s && s.burn !== null) choice.burn = s.burn;
+  else if (s) {
+    choice.subtitle = key;
+    const [v, i] = key.split(':'), r = await call(mine(`sub/${v}/${i}`)).catch(() => null);
+    if (choice.subtitle !== key) return;
+    if (r && r.ok) cues = parse(await r.text()); else toast('These subtitles did not load.');
   }
   if (had !== choice.burn && remember !== false) load();
-  lastReport = 0;
+  $('openSubs').setAttribute('aria-pressed', String(!!s)); paintOptions(); lastReport = 0;
 }
 function parse(text) {
   const out = [], sec = s => { const p = s.trim().split(':').map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
@@ -249,190 +289,230 @@ function paintSubs() {
   if (choice.subtitle && cues.length && video.readyState > 0) {
     // Subtitles from another version run in that version's time.
     const from = media.versions.find(v => v.id === choice.subtitle.split(':')[0]);
-    const t = video.currentTime * 1000 - loaded.offset + (from ? from.offsetMs || 0 : 0) - subDelay;
+    const film = filmAt(video.currentTime);
+    const t = (from ? (from.offsetMs || 0) + (from.speed || 1) * film : film) - subDelay;
     text = cues.filter(c => t >= c.a && t < c.b).map(c => c.text).join('\n');
   }
-  if (text !== shown) { shown = text; $('subs').textContent = text; }
+  if (text !== shown) { shown = text; $('subs').firstChild.textContent = text; }
 }
 
 // ---------- drawing ----------
 const time = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
-const spoken = v => { const l = [...new Set(v.audio.map(a => lang(a.language)).filter(Boolean))]; return l.length && !l.some(x => v.name.toLowerCase().includes(x.toLowerCase())) ? l.slice(0, 3).join(', ') : ''; };
-function paintOptions() {
-  const same = new Set(media.versions.map(v => v.name)).size < media.versions.length;
-  $('version').replaceChildren(...media.versions.map(v => option(v.id, [v.name, spoken(v), v.height && `${v.width >= 3800 ? '4K' : v.width >= 1900 ? '1080p' : v.width >= 1270 ? '720p' : v.height + 'p'}`, same && time(v.durationMs)].filter(Boolean).join(' · '))));
-  $('version').value = choice.version;
-  const v = version();
-  $('audio').replaceChildren(...v.audio.map(a => option(a.index, a.title || lang(a.language) || 'Sound ' + a.index))); if (choice.audio !== null) $('audio').value = choice.audio;
-  $('audio').disabled = v.audio.length < 2;
-  const list = [option('', 'Off')], old = $('subtitle').value;
-  for (const x of [v, ...media.versions.filter(y => y !== v)]) for (const s of x.subtitles) {
-    if (!s.text && x !== v) continue;              // picture subtitles only exist inside their own file
-    const name = lang(s.language) || s.title || 'Unknown', o = option(`${x.id}:${s.index}`, (s.title || name) + (x !== v ? ` (from ${x.name})` : '') + (s.text ? '' : ' (picture, needs conversion)'));
-    o.dataset.short = name; o.dataset.lang = s.language || ''; if (!s.text) o.dataset.burn = 1; list.push(o);
-  }
-  $('subtitle').replaceChildren(...list); $('subtitle').value = [...$('subtitle').options].some(o => o.value === old) ? old : '';
-  $('subtitle').disabled = list.length < 2; $('quality').value = quality;
-  paintNote(); paintSteps();
+const label = v => v.id === media.itemId && media.versions.length > 1 ? 'Main version' : v.name;
+const size = v => !v.height ? '' : v.width >= 3800 ? '4K' : v.width >= 1900 ? '1080p' : v.width >= 1270 ? '720p' : v.height + 'p';
+function choices(box, name, list, current, pick) {
+  const old = box.contains(document.activeElement);
+  box.replaceChildren(...list.map(o => {
+    const i = el('input', { type: 'radio', name, value: o.key, checked: o.key === current, disabled: list.length < 2 }); i.onchange = () => pick(o.key);
+    return el('label', { className: 'opt' }, i, el('i'), el('span', {}, el('b', { textContent: o.name }), o.more ? el('small', { textContent: o.more }) : null));
+  }));
+  if (old) { const c = box.querySelector(':checked'); if (c) c.focus(); }
 }
-function paintNote() {
-  const v = version(), n = $('versionNote'); if (!v) return;
-  const t = v.checking ? 'Lining this version up with the others…' : v.note || (Math.abs(v.offsetMs) > 40 ? `Runs ${(Math.abs(v.offsetMs) / 1000).toFixed(1)} s ${v.offsetMs > 0 ? 'later' : 'earlier'} than the main version. Corrected for you.` : '');
-  n.textContent = t; n.hidden = !t;
+function timing(v) {
+  if (v.checking) return 'lining it up with the others…';
+  if (v.note) return v.note;
+  const f = []; if (Math.abs(v.speed - 1) > 1e-5) f.push('speed matched'); if (Math.abs(v.offsetMs) > 400) f.push(`starts ${(Math.abs(v.offsetMs) / 1000).toFixed(1)} s ${v.offsetMs > 0 ? 'later' : 'earlier'}, corrected`);
+  return f.join(', ');
+}
+function paintOptions() {
+  const v = version(); if (!v) return;
+  choices($('versions'), 'version', media.versions.map(x => ({ key: x.id, name: label(x), more: [[...new Set(x.audio.map(a => lang(a.language)).filter(Boolean))].slice(0, 3).join(', '), size(x), time(x.durationMs), timing(x)].filter(Boolean).join(' · ') })), choice.version, pickVersion);
+  $('audioHead').hidden = $('audios').hidden = v.audio.length < 2;
+  choices($('audios'), 'audio', v.audio.map(a => { const l = lang(a.language); return { key: a.index, name: l || words(a.title) || 'Sound ' + a.index, more: l && words(a.title, l) }; }), choice.audio, pickAudio);
+  const s = subs();
+  choices($('subtitles'), 'subtitle', [{ key: '', name: s.length ? 'Off' : 'No subtitles for this film' }, ...s], choice.subtitle || (choice.burn !== null ? `${v.id}:${choice.burn}` : ''), k => pickSubtitle(k, true));
+  if (!$('qualities').childElementCount) $('qualities').append(...[['', 'Original'], ['8000000', '8 Mbit/s'], ['4000000', '4 Mbit/s'], ['2000000', '2 Mbit/s'], ['1000000', 'Slow connection']].map(([k, n]) => { const i = el('input', { type: 'radio', name: 'quality', value: k, checked: k === quality }); i.onchange = () => pickQuality(k); return el('label', {}, i, n); }));
+  paintSteps();
 }
 function paintSteps() {
-  $('sizeOut').textContent = 100 + subSize * 15 + '%'; $('subs').style.fontSize = `calc(${(1 + subSize * 0.15).toFixed(2)} * clamp(18px, 3.1vw, 46px))`;
+  $('sizeOut').textContent = 100 + subSize * 15 + '%'; $('subs').style.fontSize = `calc(${(1 + subSize * 0.15).toFixed(2)} * clamp(18px, 3vw, 46px))`;
   const s = ms => (ms > 0 ? '+' : '') + (ms / 1000).toFixed(ms % 1000 ? (ms % 100 ? 2 : 1) : 0) + ' s';
-  $('delayOut').textContent = s(subDelay); $('nudgeOut').textContent = s(nudge);
+  $('delayOut').textContent = s(subDelay); $('nudgeOut').textContent = s(nudge); $('subs').className = $('subBox').checked ? 'box' : '';
 }
 function paintTech() {
   const why = (loaded.reasons || '').toLowerCase();
-  $('tech').textContent = loaded.mode === 'direct' ? 'Playing the original file.' : /video|bitrate|subtitle/.test(why) ? 'The server converts this version for your browser.' : 'Original picture, repackaged for your browser.';
+  $('tech').textContent = loaded.mode === 'direct' ? 'You get the original file.' : /video|bitrate|subtitle/.test(why) ? 'The server converts this version for your browser.' : 'You get the original picture, repackaged for your browser.';
 }
 function paintWait() {
-  let t = '';
-  if (state && state.holding && state.waitingFor.length) t = 'Waiting for ' + state.waitingFor.join(', ') + '…';
-  else if (switching) t = 'Loading…';
-  else if (running() && clock.now() > state.atMs + 700 && (video.readyState < 3 || video.seeking)) t = 'Loading…';
+  let t = '', who = '';
+  if (state && state.holding && state.waitingFor.length) { who = state.waitingFor[0]; t = 'Waiting for ' + state.waitingFor.join(', '); }
+  else if (switching) t = 'Loading';
+  else if (running() && clock.now() > state.atMs + 700 && (video.readyState < 3 || video.seeking)) t = 'Loading';
   $('waitText').textContent = t; $('wait').hidden = !t;
+  $('waitFace').textContent = who ? [...who][0].toUpperCase() : ''; $('waitFace').style.setProperty('--c', who ? colour(who) : 'transparent');
+  const end = state && state.durationMs > 0 && partyMs() >= state.durationMs - 1500;
+  $('nextCard').hidden = !(end && me && me.host && media && media.next && !state.playing);
+  $('big').hidden = !!t || !state || state.playing || $('play').disabled || !$('nextCard').hidden;
 }
+const how = m => { const d = m.drift === null ? null : Math.abs(m.drift); return !m.online ? ['Away', ''] : !m.ready ? ['Loading', 'off'] : d === null ? ['Ready', 'good'] : d < 100 ? ['In sync', 'good'] : [(d / 1000).toFixed(1) + ' s off', 'off']; };
 function paint() {
   if (!state) return;
   document.title = $('title').textContent = state.title;
   $('total').textContent = time(state.durationMs);
-  $('count').textContent = state.members.filter(m => m.online).length;
-  const allowed = me.host || state.everyoneControls;
+  const allowed = me.host || state.everyoneControls, here = state.members.filter(m => m.online);
   for (const b of ['play', 'back', 'fwd', 'seek']) $(b).disabled = !allowed;
-  $('play').innerHTML = state.playing ? ICON.pause : ICON.play; $('play').setAttribute('aria-label', state.playing ? 'Pause for everyone' : 'Play for everyone');
-  $('hostBox').hidden = !me.host; $('optControl').checked = state.everyoneControls; $('optWait').checked = state.waitForAll;
-  $('members').replaceChildren(...state.members.map(m => {
-    const li = document.createElement('li'), n = document.createElement('span'), s = document.createElement('span'), w = document.createElement('small');
-    n.textContent = m.name + (m.id === me.id ? ' (you)' : '') + (m.host ? ' · host' : '');
-    const d = m.drift === null ? null : Math.abs(m.drift);
-    s.textContent = !m.online ? 'Away' : !m.ready ? 'Loading' : d === null ? 'Ready' : d < 100 ? 'In sync' : (d / 1000).toFixed(1) + ' s off'; s.className = m.online && m.ready && (d === null || d < 100) ? 'good' : 'off';
-    w.textContent = m.watching || ''; li.append(n, s, w); return li;
-  }));
+  icon($('play'), state.playing ? 'pause' : 'play'); $('play').setAttribute('aria-label', state.playing ? 'Pause for everyone' : 'Play for everyone');
+  $('hostBox').hidden = !me.host; $('optControl').checked = state.everyoneControls; $('optWait').checked = state.waitForAll; $('optGuests').checked = state.allowGuests;
+  $('faces').replaceChildren(...here.slice(0, 4).map(m => face(m.name, how(m)[1])), ...(here.length > 4 ? [el('span', { className: 'face', textContent: '+' + (here.length - 4) })] : []));
+  $('faces').setAttribute('aria-label', `${here.length} watching: ${here.map(m => m.name).join(', ')}`);
+  $('members').replaceChildren(...state.members.map(m => { const [t, c] = how(m); return el('li', {}, face(m.name, c), el('span', {}, m.name + (m.id === me.id ? ' (you)' : ''), el('small', { textContent: [m.host && 'Host', m.watching].filter(Boolean).join(' · ') })), el('em', { className: c, textContent: t })); }));
+  if (!offline) {
+    const good = here.every(m => how(m)[1] === 'good');
+    $('status').textContent = here.length < 2 ? 'Only you so far. Send the invite link.' : !state.playing ? `${here.length} watching, paused` : good ? `${here.length} watching, all in sync` : `${here.length} watching`;
+    $('status').className = here.length > 1 && state.playing && good ? 'good' : '';
+  }
   paintWait();
 }
+let offline = false;
+function bar() {
+  const s = $('seek'); s.style.setProperty('--p', s.value / 10 + '%');
+  let end = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= video.currentTime + 1) end = Math.max(end, video.buffered.end(i));
+  s.style.setProperty('--b', state.durationMs ? Math.min(100, filmAt(end) / state.durationMs * 100) + '%' : '0%');
+}
 function frame() {
-  if (state && !dragging) { const p = partyMs(); $('now').textContent = time(p); $('seek').value = state.durationMs ? p / state.durationMs * 1000 : 0; }
+  if (state && !dragging) { const p = partyMs(); $('now').textContent = time(p); $('seek').value = state.durationMs ? p / state.durationMs * 1000 : 0; bar(); }
   paintSubs(); requestAnimationFrame(frame);
 }
-let toastTimer;
-function toast(t, ms = 3500) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms); }
-function status(t) { $('status').textContent = t || ''; $('status').className = t ? 'bad' : ''; }
+function toast(t, ms = 3500) { const d = el('div', { textContent: t }); $('toasts').append(d); while ($('toasts').childElementCount > 3) $('toasts').firstChild.remove(); setTimeout(() => d.remove(), ms); }
+function flash(n) { const f = $('flash'); icon(f, n); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
 
 // ---------- live connection ----------
 function listen() {
   if (events) events.close();
   events = new EventSource(mine('events'));
   events.addEventListener('state', e => {
-    const old = state; state = JSON.parse(e.data); status('');
+    const old = state; state = JSON.parse(e.data); offline = false;
     if (!old || old.itemId !== state.itemId) openItem();
     if (old && old.epoch !== state.epoch) { lastReady = null; sync.avg = []; if (loaded.item === state.itemId && !switching) jump(wantMs()); }
     paint(); tick(); setTimeout(() => report(), 0);
   });
-  events.addEventListener('ended', () => { events.close(); me = null; if (hls) hls.destroy(); video.removeAttribute('src'); video.load(); closed('This party has ended.'); });
-  events.onerror = () => { status('Connection lost, trying again…'); if (events.readyState === 2) setTimeout(rejoin, 1500); };
+  events.addEventListener('did', e => {
+    const d = JSON.parse(e.data), self = d.by === me.id;
+    if (self) { if (d.what !== 'seek') flash(d.what); } else toast(`${d.name} ${{ play: 'pressed play', pause: 'paused', seek: 'skipped to ' + time(d.posMs) }[d.what]}`, 2600);
+  });
+  events.addEventListener('ended', () => { events.close(); me = null; if (hls) hls.destroy(); video.removeAttribute('src'); video.load(); closed('This party has ended'); });
+  events.onerror = () => { offline = true; $('status').textContent = 'Connection lost, trying again'; $('status').className = 'bad'; if (events.readyState === 2) setTimeout(rejoin, 1500); };
 }
 let joining = false;
 async function rejoin() {
   if (joining || !me) return; joining = true;
   try {
-    const r = await call(api('join'), { Name: me.name, HostKey: store.get('host-' + code, null) });
-    if (r.ok) { me = await r.json(); listen(); if (loaded.item) load(loaded.mode === 'hls'); } else if (r.status === 404) closed('This party has ended.'); else setTimeout(rejoin, 3000);
+    const r = await call(api('join'), { Name: me.name, HostKey: store.get('host-' + code, null) }, true);
+    if (r.ok) { me = await r.json(); listen(); if (loaded.item) load(loaded.mode === 'hls'); } else if (r.status === 404) closed('This party has ended'); else setTimeout(rejoin, 3000);
   } catch { setTimeout(rejoin, 3000); } finally { joining = false; }
 }
 const cmd = async (Type, PosMs) => { const r = await call(mine('cmd'), { Type, PosMs }).catch(() => null); if (!r) toast('No connection.'); else if (r.status === 403) toast('Only the host can do that in this party.'); else if (r.status === 404) rejoin(); };
 
+// ---------- choosing ----------
+function pickVersion(id) {
+  choice.version = id; const v = version(); store.set('version', v.name);
+  const l = store.get('lang', null), a = v.audio.find(x => l && x.language === l) || v.audio.find(x => x.isDefault) || v.audio[0];
+  choice.audio = a ? a.index : null; choice.burn = null; nudge = 0;
+  paintOptions(); retries = 0; load();
+}
+function pickAudio(i) { choice.audio = i; const a = version().audio.find(x => x.index === i); store.set('lang', a && a.language || null); retries = 0; load(); }
+function pickQuality(q) { quality = q; store.set('quality', q); retries = 0; load(); }
+
 // ---------- buttons ----------
-function closed(text) { $('door').hidden = false; $('doorTitle').textContent = text; $('doorText').textContent = 'Ask for a new link if you want to keep watching.'; $('nameRow').hidden = true; $('joinBtn').hidden = true; }
-$('mute').innerHTML = ICON.sound; $('full').innerHTML = ICON.full;
-$('play').onclick = () => cmd(state.playing ? 'pause' : 'play');
-$('back').onclick = () => cmd('seek', partyMs() - 10000);
-$('fwd').onclick = () => cmd('seek', partyMs() + 10000);
-$('seek').oninput = () => { dragging = true; $('now').textContent = time($('seek').value / 1000 * state.durationMs); };
+function closed(title, text) { $('door').hidden = false; $('stage').inert = true; $('doorBy').textContent = ''; $('doorTitle').textContent = title; $('doorMeta').textContent = text || 'Ask for a new link if you want to keep watching.'; for (const x of ['nameRow', 'joinBtn', 'loginRow', 'doorPeople', 'doorError']) $(x).hidden = true; }
+$('play').onclick = $('big').onclick = () => cmd(state.playing ? 'pause' : 'play');
+$('back').onclick = () => { flash('back10'); cmd('seek', partyMs() - 10000); };
+$('fwd').onclick = () => { flash('fwd10'); cmd('seek', partyMs() + 10000); };
+$('seek').oninput = () => { dragging = true; $('now').textContent = time($('seek').value / 1000 * state.durationMs); $('seek').style.setProperty('--p', $('seek').value / 10 + '%'); };
 $('seek').onchange = () => { dragging = false; cmd('seek', $('seek').value / 1000 * state.durationMs); };
-video.volume = store.get('volume', 1); $('volume').value = video.volume;
-$('volume').oninput = () => { video.volume = +$('volume').value; video.muted = false; store.set('volume', video.volume); };
-$('mute').onclick = () => { video.muted = !video.muted; };
-video.onvolumechange = () => { const m = video.muted || !video.volume; $('mute').innerHTML = m ? ICON.muted : ICON.sound; $('mute').setAttribute('aria-label', m ? 'Sound on' : 'Mute'); };
+$('seekBox').onpointermove = e => { const r = $('seek').getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left - 7) / (r.width - 14))); if (!state) return; $('tip').hidden = false; $('tip').textContent = time(x * state.durationMs); $('tip').style.left = Math.max(28, Math.min(r.width - 28, e.clientX - r.left)) + 'px'; };
+$('seekBox').onpointerleave = () => { $('tip').hidden = true; };
+const vol = () => { const m = video.muted || !video.volume; icon($('mute'), m ? 'muted' : 'sound'); $('mute').dataset.tip = m ? 'Sound on' : 'Mute'; $('mute').setAttribute('aria-label', m ? 'Sound on' : 'Mute'); $('volume').value = m ? 0 : video.volume; $('volume').style.setProperty('--p', $('volume').value * 100 + '%'); };
+video.volume = store.get('volume', 1); video.onvolumechange = vol; vol();
+$('volume').oninput = () => { video.muted = false; video.volume = +$('volume').value; if (video.volume) store.set('volume', video.volume); vol(); };
+$('mute').onclick = () => { if (!video.volume) video.volume = store.get('volume', 1); else video.muted = !video.muted; };
+$('full').hidden = !(stage.requestFullscreen || stage.webkitRequestFullscreen);
 $('full').onclick = () => {
-  const el = document.fullscreenElement || document.webkitFullscreenElement;
-  if (el) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  else if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {}); else if (stage.webkitRequestFullscreen) stage.webkitRequestFullscreen();
-  else toast('On iPhone, turn the phone sideways to fill the screen.');
+  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else { const p = (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage); if (p) p.catch(() => {}); }
 };
 $('invite').onclick = async () => {
   const link = location.origin + location.pathname;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { navigator.share({ title: state.title, url: link }).catch(() => {}); return; }
-  try { await navigator.clipboard.writeText(link); toast('Invite link copied.'); } catch { prompt('Copy this link:', link); }
+  try { await navigator.clipboard.writeText(link); toast('Invite link copied'); } catch { prompt('Copy this link:', link); }
 };
-const panels = [['peopleBtn', 'people'], ['optionsBtn', 'options']];
-for (const [b, p] of panels) $(b).onclick = () => { const open = $(p).hidden; for (const [x, y] of panels) { $(y).hidden = true; $(x).setAttribute('aria-expanded', 'false'); } $(p).hidden = !open; $(b).setAttribute('aria-expanded', String(open)); wake(); };
-$('version').onchange = () => {
-  choice.version = $('version').value; const v = version(); store.set('version', v.name);
-  const l = store.get('lang', null), a = v.audio.find(x => l && x.language === l) || v.audio.find(x => x.isDefault) || v.audio[0];
-  choice.audio = a ? a.index : null; if (choice.burn !== null) choice.burn = null;
-  paintOptions(); retries = 0; load();
-};
-$('audio').onchange = () => { choice.audio = +$('audio').value; const a = version().audio.find(x => x.index === choice.audio); store.set('lang', a && a.language || null); retries = 0; load(); };
-$('subtitle').onchange = () => pickSubtitle(true);
-$('quality').onchange = () => { quality = $('quality').value; store.set('quality', quality); retries = 0; load(); };
-$('options').addEventListener('click', e => {
+$('leave').onclick = () => { const id = state && state.itemId; navigator.sendBeacon(mine('leave')); if (events) events.close(); me = null; let own = false; try { own = !!localStorage.getItem('jellyfin_credentials'); } catch { /* private window */ } if (own && id) location.href = `../../web/#/details?id=${id}`; else { if (hls) hls.destroy(); video.removeAttribute('src'); video.load(); closed('You left the party', 'Open the link again to come back.'); } };
+
+const TABS = ['version', 'subs', 'people'];
+function drawer(t) {
+  const open = !!t; if (t) tab = t;
+  stage.classList.toggle('open', open); $('drawer').inert = !open;
+  for (const x of TABS) { $('tab-' + x).setAttribute('aria-selected', String(x === tab)); $('tab-' + x).tabIndex = x === tab ? 0 : -1; $('pane-' + x).hidden = x !== tab; }
+  $('openSubs').setAttribute('aria-expanded', String(open && tab === 'subs')); $('openVersion').setAttribute('aria-expanded', String(open && tab === 'version')); wake();
+}
+const isOpen = t => stage.classList.contains('open') && (!t || tab === t);
+$('openSubs').onclick = () => drawer(isOpen('subs') ? null : 'subs'); $('openVersion').onclick = () => drawer(isOpen('version') ? null : 'version'); $('faces').onclick = () => drawer(isOpen('people') ? null : 'people');
+$('closeDrawer').onclick = () => { drawer(null); $('openVersion').focus(); };
+for (const x of TABS) { $('tab-' + x).onclick = () => drawer(x); $('tab-' + x).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = TABS[(TABS.indexOf(x) + d + 3) % 3]; drawer(n); $('tab-' + n).focus(); e.stopPropagation(); } }; }
+$('subBox').checked = store.get('box', false); $('subBox').onchange = () => { store.set('box', $('subBox').checked); paintSteps(); };
+$('drawer').addEventListener('click', e => {
   const d = e.target.dataset || {};
   if (d.size) { subSize = Math.max(-3, Math.min(6, subSize + +d.size)); store.set('size', subSize); }
   if (d.delay) subDelay += +d.delay;
   if (d.nudge) nudge += +d.nudge;
-  paintSteps();
+  if (d.size || d.delay || d.nudge) paintSteps();
 });
 $('optControl').onchange = () => call(mine('settings'), { EveryoneControls: $('optControl').checked });
 $('optWait').onchange = () => call(mine('settings'), { WaitForAll: $('optWait').checked });
-$('end').onclick = () => { if (confirm('End the party for everyone? The link stops working.')) call(mine('end'), {}); };
-$('nextEp').onclick = () => call(mine('episode/1'), {}); $('prevEp').onclick = () => call(mine('episode/-1'), {});
+$('optGuests').onchange = () => call(mine('settings'), { AllowGuests: $('optGuests').checked });
+$('end').onclick = () => { if (confirm('Delete this party? It ends for everyone and the link stops working.')) call(mine('end'), {}); };
+$('nextEp').onclick = $('nextCard').onclick = () => call(mine('episode/1'), {}); $('prevEp').onclick = () => call(mine('episode/-1'), {});
 let idleTimer;
-function wake() { stage.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (state && state.playing && $('people').hidden && $('options').hidden && !dragging) stage.classList.add('idle'); }, 3000); }
+function wake() { stage.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (state && state.playing && !isOpen() && !dragging && !stage.querySelector('#top :focus-visible,#bottom :focus-visible')) stage.classList.add('idle'); }, 2800); }
 for (const e of ['pointermove', 'pointerdown', 'keydown', 'focusin']) stage.addEventListener(e, wake);
-let wasIdle = false;
-stage.addEventListener('pointerdown', () => { wasIdle = stage.classList.contains('idle'); }, true);
 video.addEventListener('click', () => {
   if (blocked) { start(); return; }
-  if (!$('people').hidden || !$('options').hidden) { for (const [x, y] of panels) { $(y).hidden = true; $(x).setAttribute('aria-expanded', 'false'); } return; }
-  if (matchMedia('(pointer:fine)').matches && (me.host || state.everyoneControls)) $('play').click();
+  if (isOpen()) { drawer(null); return; }
+  if (matchMedia('(pointer:fine)').matches && !$('play').disabled) $('play').click();
 });
+video.addEventListener('dblclick', () => { if (!$('full').hidden) $('full').click(); });
 document.addEventListener('keydown', e => {
-  if (!me || !state || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName) && e.key !== 'f') return;
-  const k = { ' ': () => $('play').click(), k: () => $('play').click(), ArrowLeft: () => $('back').click(), ArrowRight: () => $('fwd').click(), f: () => $('full').click(), m: () => $('mute').click() }[e.key];
-  if (k) { e.preventDefault(); k(); }
+  if (!me || !state || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && isOpen()) { drawer(null); return; }
+  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter'))) return;
+  const k = { ' ': 'play', k: 'play', ArrowLeft: 'back', ArrowRight: 'fwd', f: 'full', m: 'mute', c: 'openSubs' }[e.key];
+  if (k && !$(k).disabled) { e.preventDefault(); $(k).click(); }
 });
 addEventListener('pagehide', () => { if (me) navigator.sendBeacon(mine('leave')); });
 addEventListener('pageshow', e => { if (e.persisted && me) rejoin(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { clock.sync(4); tick(); } });
 
 // ---------- the door ----------
-$('name').value = store.get('name', '');
-(async () => {
+let needLogin = false;
+const wrong = t => { $('doorError').textContent = t || ''; $('doorError').hidden = !t; };
+async function door() {
   const r = await call(api('info')).catch(() => null);
-  if (!r) { $('doorText').textContent = 'No connection to the server.'; return; }
-  if (!r.ok) { closed('This link does not work any more.'); return; }
+  if (!r) { wrong('No connection to the server. Reload the page to try again.'); return; }
+  if (!r.ok) { closed('This link has expired'); return; }
   const i = await r.json();
-  $('doorTitle').textContent = i.title; $('doorText').textContent = `${i.owner} invites you to watch together.`;
-  if (i.user) $('name').value = $('name').value || i.user;
-  if (!i.guests && !i.signedIn) { $('nameRow').hidden = true; $('joinBtn').hidden = true; $('doorText').textContent = 'This server asks you to sign in to Jellyfin first. Sign in, then open this link again.'; }
-})();
+  document.title = $('doorTitle').textContent = i.title; $('doorBy').textContent = `${i.owner} invites you to watch`;
+  const h = Math.floor(i.durationMs / 3600000), m = Math.round(i.durationMs / 60000) % 60; $('doorMeta').textContent = [i.durationMs && (h ? h + ' h ' : '') + m + ' min', ...i.genres].filter(Boolean).join(' · ');
+  $('doorPeople').replaceChildren(...i.names.slice(0, 5).map(n => face(n)), el('span', { textContent: i.names.length === 1 ? i.names[0] + ' is already here' : i.names.length + ' people are already here' })); $('doorPeople').hidden = !i.names.length;
+  if (i.user && !$('name').value) $('name').value = i.user;
+  needLogin = !i.guests && !i.signedIn && !store.get('host-' + code, null); $('loginRow').hidden = !needLogin; $('user').required = needLogin;
+  for (const [id, kind] of [['doorPoster', 'poster'], ['doorBack', 'backdrop']]) { const p = $(id); p.onload = () => { p.hidden = false; }; p.src = api('image/' + kind); }
+}
+$('name').value = store.get('name', ''); door();
+$('user').onchange = () => { const u = $('user').value.trim(); if (!$('name').value && !u.includes('@')) $('name').value = u; };
 $('joinForm').onsubmit = async e => {
-  e.preventDefault(); $('joinBtn').disabled = true;
+  e.preventDefault(); $('joinBtn').disabled = true; wrong();
   video.play().catch(() => {}); video.pause();        // iOS: this tap allows playback later
   try {
-    const r = await call(api('join'), { Name: $('name').value, HostKey: store.get('host-' + code, null) });
+    if (needLogin) { if (!await signIn($('user').value.trim(), $('pass').value)) { wrong('That username and password do not match.'); $('joinBtn').disabled = false; return; } needLogin = false; $('pass').value = ''; }
+    const r = await call(api('join'), { Name: $('name').value, HostKey: store.get('host-' + code, null) }, true);
     if (r.ok) {
       store.set('name', $('name').value); me = await r.json(); await clock.sync(8);
-      $('door').hidden = true; listen(); wake(); requestAnimationFrame(frame);
+      $('door').hidden = true; stage.inert = false; drawer(null); listen(); wake(); requestAnimationFrame(frame);
       setInterval(() => { tick(); report(); paintWait(); }, 150); setInterval(() => clock.sync(4), 20000);
-    } else if (r.status === 404) closed('This party has ended.'); else toast('Could not join. Try again.');
-  } catch { toast('No connection. Try again.'); }
+    } else if (r.status === 404) closed('This party has ended'); else if (r.status === 401) { try { sessionStorage.removeItem('bsp-token'); } catch { /* private window */ } token = null; await door(); wrong('Please sign in to join this party.'); } else wrong('Could not join. Try again.');
+  } catch { wrong('No connection. Try again.'); }
   $('joinBtn').disabled = false;
 };
 // For tests and bug reports.
-window.bsp = { get state() { return state; }, get loaded() { return loaded; }, get media() { return media; }, get choice() { return choice; }, sync, clock, partyMs, wantMs, caps };
+window.bsp = { pickVersion, pickAudio, pickQuality, pickSubtitle, subs, drawer, get state() { return state; }, get loaded() { return loaded; }, get media() { return media; }, get choice() { return choice; }, sync, clock, partyMs, wantMs, caps };
 })();

@@ -6,13 +6,13 @@ It is a Jellyfin plugin for **Jellyfin 12.4 or newer**. It replaces the SyncPlay
 
 ## What it does
 
-- **Invite link.** Friends need nothing but a browser. By default they do not need a Jellyfin account. The link only opens that film, or that series, and stops working when you end the party.
+- **Invite link.** Friends need nothing but a browser. When you create a party you choose whether they can join **without a Jellyfin account**. If not, they sign in on the join page. The link only opens that film, or that series, and stops working when you delete the party.
 - **Everyone picks their own version, sound, subtitles and quality.** One person can watch the Thai dub while another watches the original with English subtitles.
-- **Versions are lined up automatically.** Two copies of a film rarely start at the same moment. The plugin compares their sound at several points and corrects the difference. Dubbed copies work too.
+- **Versions are lined up automatically.** Two copies of a film rarely start at the same moment, and often do not even run at the same speed (24, 23.976 or 25 pictures a second, which adds up to seconds or even minutes by the end). The plugin compares their sound at several points and corrects both. Dubbed copies work too.
 - **Subtitles from any version** can be used with any other. Their timing is corrected as well.
 - **It stays in sync.** The server keeps the film's time and each browser follows it. Small differences are closed by playing slightly faster or slower, so the picture does not jump.
 - **A bad connection does not ruin the evening.** The group waits up to 12 seconds for someone who is loading. Someone who stalls again and again is no longer waited for, and catches up alone.
-- The host can end the party, move to the next episode, keep the controls to themselves, or turn the waiting off.
+- **The host is in charge.** Delete a party from Jellyfin or from inside it (the red bin), move to the next episode, keep the controls to yourself, or change who may join. An empty party deletes itself after 4 hours, or after the time you set.
 
 ## Install
 
@@ -23,7 +23,7 @@ It is a Jellyfin plugin for **Jellyfin 12.4 or newer**. It replaces the SyncPlay
    ```
 
 2. Go back to **Plugins**, click **Available**, open **Better SyncPlay** and click **Install**. Then restart Jellyfin from the dashboard.
-3. Reload Jellyfin in your browser. Films and episodes now have a **Watch together** button.
+3. Reload Jellyfin in your browser. Films and episodes now have a purple **Watch together** button. The same button at the top of the page lists your open parties.
 
 Settings are under **Dashboard → Plugins → Better SyncPlay**.
 
@@ -32,7 +32,7 @@ Settings are under **Dashboard → Plugins → Better SyncPlay**.
 SyncPlay sends commands ("play", "pause", "seek") and hopes that every player carries them out at the same moment. This plugin shares a timeline instead: *the film was at 12:30.000 when the server's clock said X, and it is running*. Each browser measures its difference to the server's clock and works out where the film should be right now.
 
 - Under 40 ms off: nothing happens.
-- Up to 1.5 s off: the film plays up to 8% faster or slower until it fits. The pitch does not change.
+- Up to 1.5 s off: the film plays up to 8% faster or slower until it fits.
 - More than that: it jumps once, aiming ahead by as long as a jump takes on that device.
 
 Every order takes effect 0.4 s after it is given, so all browsers get it in time.
@@ -44,9 +44,10 @@ Test films with the frame number painted into the picture, Jellyfin 12.4, severa
 | Viewer | Difference |
 |---|---|
 | Another version that starts 3.125 s later | 0 to 17 ms |
-| HEVC file converted by the server | about 40 ms (one frame) |
-| Late joiner, 1 Mbit/s conversion | 34 to 42 ms after 6 s |
-| 2.5 s after switching version while playing | 33 to 67 ms |
+| Versions at 23.976 and 25 fps next to 24 fps | 0 to 25 ms |
+| Joins in the middle, video converted by the server | 0 to 25 ms |
+| 2.5 s after switching version while playing | 17 to 42 ms |
+| Simulated slow line, 150 ms round trip | 67 to 108 ms |
 
 Real networks differ more. Safari, Firefox and phones have not been measured yet.
 

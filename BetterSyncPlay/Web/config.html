@@ -2,11 +2,7 @@
   <div data-role="content"><div class="content-primary">
     <form id="bspForm">
       <h1>Better SyncPlay</h1>
-      <p>Open a film or an episode and choose <strong>Watch together</strong> to get an invite link.</p>
-      <div class="checkboxContainer checkboxContainer-withDescription">
-        <label class="emby-checkbox-label"><input id="bspGuests" type="checkbox" is="emby-checkbox"><span>Friends can join without a Jellyfin account</span></label>
-        <div class="fieldDescription checkboxFieldDescription">Anyone who has the link can watch that film, or that series, until the party ends. Nothing else on the server is visible to them.</div>
-      </div>
+      <p>Open a film or an episode and choose <strong>Watch together</strong> to start a party. Who may join is chosen there, for each party.</p>
       <div class="checkboxContainer checkboxContainer-withDescription">
         <label class="emby-checkbox-label"><input id="bspReplace" type="checkbox" is="emby-checkbox"><span>Replace Jellyfin's own SyncPlay button</span></label>
       </div>
@@ -19,11 +15,11 @@
   <script>
   (() => {
     const id = '5d0c7f3e-0b7e-4c1f-9f55-6a1d2f8e4b90', page = document.querySelector('#BetterSyncPlayConfig'), q = s => page.querySelector(s);
-    page.addEventListener('pageshow', () => ApiClient.getPluginConfiguration(id).then(c => { q('#bspGuests').checked = c.AllowGuests; q('#bspReplace').checked = c.ReplaceSyncPlay; q('#bspHours').value = c.IdleHours; }));
+    page.addEventListener('pageshow', () => ApiClient.getPluginConfiguration(id).then(c => { q('#bspReplace').checked = c.ReplaceSyncPlay; q('#bspHours').value = c.IdleHours || 4; }));
     q('#bspForm').addEventListener('submit', e => {
       e.preventDefault();
       ApiClient.getPluginConfiguration(id).then(c => {
-        c.AllowGuests = q('#bspGuests').checked; c.ReplaceSyncPlay = q('#bspReplace').checked; c.IdleHours = Math.max(1, parseInt(q('#bspHours').value, 10) || 12);
+        c.ReplaceSyncPlay = q('#bspReplace').checked; c.IdleHours = Math.max(1, parseInt(q('#bspHours').value, 10) || 4);
         return ApiClient.updatePluginConfiguration(id, c);
       }).then(r => Dashboard.processPluginConfigurationUpdateResult(r));
     });

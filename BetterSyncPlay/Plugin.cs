@@ -11,14 +11,11 @@ namespace BetterSyncPlay;
 
 public class PluginConfiguration : BasePluginConfiguration
 {
-    /// <summary>People with the link can join without a Jellyfin account.</summary>
-    public bool AllowGuests { get; set; } = true;
-
     /// <summary>Hide Jellyfin's own SyncPlay button and show ours in its place.</summary>
     public bool ReplaceSyncPlay { get; set; } = true;
 
     /// <summary>A party nobody is in is deleted after this many hours, and its link stops working.</summary>
-    public int IdleHours { get; set; } = 12;
+    public int IdleHours { get; set; } = 4;
 }
 
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages

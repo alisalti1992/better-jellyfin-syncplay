@@ -90,6 +90,9 @@ public class Party
 
     public bool WaitForAll { get; private set; } = true;
 
+    /// <summary>People with the link can join without a Jellyfin account.</summary>
+    public bool AllowGuests { get; private set; }
+
     public double IdleSince { get; private set; } = Clock.Now;
 
     public Dictionary<string, Member> Members { get; } = [];
@@ -102,6 +105,17 @@ public class Party
             lock (_lock)
             {
                 return Members.Values.FirstOrDefault(m => m.IsHost)?.Name;
+            }
+        }
+    }
+
+    public string[] Names
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return Members.Values.Where(m => m.Events is not null).Select(m => m.Name).ToArray();
             }
         }
     }
@@ -226,6 +240,7 @@ public class Party
                 return false;
             }
 
+            var was = Playing;
             switch (type)
             {
                 case "play":
@@ -259,16 +274,22 @@ public class Party
             }
 
             Broadcast();
+            if (type == "seek" || was != Playing)
+            {
+                Tell("did", new { by = m.Id, name = m.Name, what = type, posMs = PosMs });
+            }
+
             return true;
         }
     }
 
-    public void Settings(bool? everyoneControls, bool? waitForAll)
+    public void Settings(bool? everyoneControls, bool? waitForAll, bool? allowGuests)
     {
         lock (_lock)
         {
             EveryoneControls = everyoneControls ?? EveryoneControls;
             WaitForAll = waitForAll ?? WaitForAll;
+            AllowGuests = allowGuests ?? AllowGuests;
             if (!WaitForAll && Holding)
             {
                 Release();
@@ -396,6 +417,7 @@ public class Party
                     atMs = AtMs,
                     everyoneControls = EveryoneControls,
                     waitForAll = WaitForAll,
+                    allowGuests = AllowGuests,
                     members = Members.Values.Select(m => new { id = m.Id, name = m.Name, host = m.IsHost, ready = m.Ready, online = m.Events is not null, drift = m.Drift, watching = m.Watching }).ToArray()
                 });
         }
@@ -415,14 +437,12 @@ public class Party
         }
     }
 
-    public void Notify(string name) 
+    private void Tell(string name, object data)
     {
-        lock (_lock)
+        var msg = $"event: {name}\ndata: {JsonSerializer.Serialize(data)}\n\n";
+        foreach (var m in Members.Values)
         {
-            foreach (var m in Members.Values)
-            {
-                m.Events?.Writer.TryWrite($"event: {name}\ndata: {{}}\n\n");
-            }
+            m.Events?.Writer.TryWrite(msg);
         }
     }
 
@@ -577,7 +597,7 @@ public sealed class PartyManager : IDisposable
                     MemberGone?.Invoke(m);
                 }
 
-                if (p.Members.Count == 0 && Clock.Now - p.IdleSince > (Plugin.Instance?.Configuration.IdleHours ?? 12) * 3_600_000d)
+                if (p.Members.Count == 0 && Clock.Now - p.IdleSince > (Plugin.Instance?.Configuration.IdleHours ?? 4) * 3_600_000d)
                 {
                     Remove(p);
                 }
@@ -598,7 +618,7 @@ public sealed class PartyManager : IDisposable
     {
         try
         {
-            var json = JsonSerializer.Serialize(All().Select(p => new Saved(p.Code, p.HostKey, p.OwnerId, p.OwnerName, p.ItemId, p.Title, p.DurationMs, Math.Round(p.Position()), p.EveryoneControls, p.WaitForAll)));
+            var json = JsonSerializer.Serialize(All().Select(p => new Saved(p.Code, p.HostKey, p.OwnerId, p.OwnerName, p.ItemId, p.Title, p.DurationMs, Math.Round(p.Position()), p.EveryoneControls, p.WaitForAll, p.AllowGuests)));
             if (json != _saved)
             {
                 File.WriteAllText(_file, json);
@@ -624,7 +644,7 @@ public sealed class PartyManager : IDisposable
             {
                 var p = new Party { Code = s.Code, HostKey = s.HostKey, OwnerId = s.OwnerId, OwnerName = s.OwnerName };
                 p.SetItem(s.ItemId, s.Title, s.DurationMs, s.PosMs);
-                p.Settings(s.EveryoneControls, s.WaitForAll);
+                p.Settings(s.EveryoneControls, s.WaitForAll, s.AllowGuests);
                 _parties[p.Code] = p;
             }
         }
@@ -634,5 +654,5 @@ public sealed class PartyManager : IDisposable
         }
     }
 
-    private sealed record Saved(string Code, string HostKey, string OwnerId, string OwnerName, Guid ItemId, string Title, double DurationMs, double PosMs, bool EveryoneControls, bool WaitForAll);
+    private sealed record Saved(string Code, string HostKey, string OwnerId, string OwnerName, Guid ItemId, string Title, double DurationMs, double PosMs, bool EveryoneControls, bool WaitForAll, bool AllowGuests = false);
 }

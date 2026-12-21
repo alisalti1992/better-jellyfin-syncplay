@@ -8,27 +8,36 @@ using Microsoft.Extensions.Logging;
 
 namespace BetterSyncPlay;
 
-public record Offset(double Ms, bool Sure, string Note);
+/// <summary>Where a moment of the party's film is in this version: OffsetMs + Speed * moment.</summary>
+public record Timing(double OffsetMs, double Speed, bool Sure, string Note)
+{
+    public static readonly Timing Same = new(0, 1, true, string.Empty);
+}
 
 /// <summary>
-/// Two copies of one film rarely start on the same frame (other logos, other cut). This compares the sound of both
-/// at several points and returns how much later the second one runs. Dubbed copies work too: music and effects are
-/// the same in every language.
+/// Two copies of one film rarely start on the same frame, and often do not even run at the same speed (24 or 23.976 or
+/// 25 pictures a second). This compares the sound of both at several points and works out offset and speed. Dubbed
+/// copies work too: music and effects are the same in every language, and most of the speech disappears when the left
+/// and right channel are subtracted from each other.
 /// </summary>
 public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogger<OffsetFinder> log)
 {
     private const int Rate = 8000;
-    private const int Window = 50;
-    private const int Bits = 20;
-    private readonly ConcurrentDictionary<string, Lazy<Task<Offset>>> _running = new();
-    private readonly SemaphoreSlim _one = new(1, 1);
-    private readonly string _file = Path.Combine(paths.PluginConfigurationsPath, "BetterSyncPlay.offsets.json");
-    private Dictionary<string, Offset>? _cache;
+    private const int Window = 60;
+    private const int Reach = 45;
+    private const int N = 1 << 21;
+    private const double Film = 24000d / 1001;
+    private static readonly double[] Speeds = [1, 24 / Film, Film / 24, 25 / Film, Film / 25, 25d / 24, 24d / 25];
+    private readonly ConcurrentDictionary<string, Lazy<Task<Timing>>> _running = new();
+    private readonly SemaphoreSlim _busy = new(2, 2);
+    private readonly Lock _cacheLock = new();
+    private readonly string _file = Path.Combine(paths.PluginConfigurationsPath, "BetterSyncPlay.timing.json");
+    private Dictionary<string, Timing>? _cache;
 
-    public Task<Offset> Find(string reference, string other, double durationMs)
+    public Task<Timing> Find(string reference, int referenceChannels, string other, int otherChannels, double durationMs)
     {
         var key = Stamp(reference) + "|" + Stamp(other);
-        lock (_one)
+        lock (_cacheLock)
         {
             _cache ??= Read();
             if (_cache.TryGetValue(key, out var hit))
@@ -37,7 +46,7 @@ public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogge
             }
         }
 
-        return _running.GetOrAdd(key, _ => new Lazy<Task<Offset>>(() => Task.Run(() => Run(key, reference, other, durationMs)))).Value;
+        return _running.GetOrAdd(key, _ => new Lazy<Task<Timing>>(() => Task.Run(() => Run(key, reference, referenceChannels, other, otherChannels, durationMs)))).Value;
     }
 
     private static string Stamp(string p)
@@ -46,11 +55,11 @@ public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogge
         return f.Exists ? $"{p}:{f.Length}:{f.LastWriteTimeUtc.Ticks}" : p;
     }
 
-    private Dictionary<string, Offset> Read()
+    private Dictionary<string, Timing> Read()
     {
         try
         {
-            return File.Exists(_file) ? JsonSerializer.Deserialize<Dictionary<string, Offset>>(File.ReadAllText(_file)) ?? [] : [];
+            return File.Exists(_file) ? JsonSerializer.Deserialize<Dictionary<string, Timing>>(File.ReadAllText(_file)) ?? [] : [];
         }
         catch (Exception)
         {
@@ -58,39 +67,53 @@ public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogge
         }
     }
 
-    private async Task<Offset> Run(string key, string reference, string other, double durationMs)
+    private async Task<Timing> Run(string key, string reference, int refChannels, string other, int otherChannels, double durationMs)
     {
-        await _one.WaitAsync().ConfigureAwait(false);
+        const string Unknown = "Could not line this version up by its sound. Use the timing buttons if it looks off.";
+        await _busy.WaitAsync().ConfigureAwait(false);
+        var watch = Stopwatch.StartNew();
         try
         {
-            var points = durationMs > 600_000 ? new[] { .08, .22, .36, .5, .64, .78, .9 } : new[] { .05, .2, .35, .5, .65, .8 };
-            var lags = new List<double>();
+            var length = durationMs / 1000;
+            double[] points = length > 600 ? [.5, .25, .75, .12, .38, .62, .87] : [.5, .2, .8, .35, .65];
+            var found = new List<(double At, double There, double Speed, double Strength)>();
             foreach (var p in points)
             {
-                var at = Math.Max(0, (durationMs / 1000 * p) - (Window / 2d));
-                var a = await Pcm(reference, at).ConfigureAwait(false);
-                var b = await Pcm(other, at).ConfigureAwait(false);
-                if (a.Length > Rate * 5 && b.Length > Rate * 5 && Correlate(a, b) is { } lag)
+                var at = Math.Max(0, (length * p) - (Window / 2d));
+                var known = found.GroupBy(f => f.Speed).OrderByDescending(g => g.Count()).FirstOrDefault(g => g.Count() >= 2 || g.Any(f => f.Strength > 60))?.Key;
+                var expected = found.Count > 0 ? at + ((found[^1].There - found[^1].At) * at / Math.Max(1, found[^1].At)) : at;
+                var from = Math.Max(0, (known is { } s ? found.First(f => f.Speed == s).There + ((at - found.First(f => f.Speed == s).At) * s) : expected) - Reach);
+                var a = await Pcm(reference, refChannels, at, Window).ConfigureAwait(false);
+                var b = await Pcm(other, otherChannels, from, Window + (2 * Reach)).ConfigureAwait(false);
+                if (a.Mid.Length < Rate * 5 || b.Mid.Length < Rate * 5)
                 {
-                    lags.Add(lag);
+                    continue;
+                }
+
+                var best = Match(a, b, known is { } k ? [k] : Speeds);
+                if (best.Strength > 22)
+                {
+                    found.Add((at, from + best.Lag, best.Speed, best.Strength));
                 }
             }
 
-            var best = lags.Select(l => lags.Where(x => Math.Abs(x - l) < 60).ToList()).OrderByDescending(g => g.Count).FirstOrDefault();
-            Offset result;
-            if (best is null || best.Count < 3)
+            var speed = found.GroupBy(f => f.Speed).OrderByDescending(g => g.Sum(f => f.Strength)).FirstOrDefault()?.Key ?? 1;
+            var starts = found.Where(f => f.Speed == speed).Select(f => (Start: f.There - (f.At * speed), f.Strength)).ToList();
+            var agreeing = starts.Select(x => starts.Where(y => Math.Abs(y.Start - x.Start) < .08).ToList()).OrderByDescending(g => g.Count).FirstOrDefault() ?? [];
+            Timing result;
+            if (agreeing.Count < 2)
             {
-                result = new Offset(0, false, "Could not compare the sound of these versions. Use the timing buttons if it looks off.");
+                result = new Timing(0, 1, false, Unknown);
             }
             else
             {
-                best.Sort();
-                var agreed = best.Count == lags.Count;
-                result = new Offset(Math.Round(best[best.Count / 2], 1), agreed, agreed ? string.Empty : "This version is cut differently in places, so it can be off for part of the film.");
+                var sorted = agreeing.Select(x => x.Start).Order().ToList();
+                var sure = agreeing.Count == found.Count;
+                result = new Timing(Math.Round(sorted[sorted.Count / 2] * 1000, 1), speed, sure, sure ? string.Empty : "This version is cut differently in places, so it can be off for part of the film.");
             }
 
-            log.LogInformation("Offset of {Other}: {Ms} ms ({Count} of {Points} points agree)", Path.GetFileName(other), result.Ms, best?.Count ?? 0, points.Length);
-            lock (_one)
+            log.LogInformation("Timing of {Other}: {Ms} ms, speed {Speed:0.#####} ({Count} of {Points} points agree, clearest {Best:0}, weakest {Worst:0}, took {Seconds:0.0} s)", Path.GetFileName(other), result.OffsetMs, result.Speed, agreeing.Count, points.Length, found.Count > 0 ? found.Max(x => x.Strength) : 0, found.Count > 0 ? found.Min(x => x.Strength) : 0, watch.Elapsed.TotalSeconds);
+            lock (_cacheLock)
             {
                 _cache![key] = result;
                 File.WriteAllText(_file, JsonSerializer.Serialize(_cache));
@@ -100,20 +123,21 @@ public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogge
         }
         catch (Exception ex)
         {
-            log.LogWarning(ex, "Offset check failed");
+            log.LogWarning(ex, "Timing check failed");
             _running.TryRemove(key, out _);
-            return new Offset(0, false, "Could not compare the sound of these versions. Use the timing buttons if it looks off.");
+            return new Timing(0, 1, false, Unknown);
         }
         finally
         {
-            _one.Release();
+            _busy.Release();
         }
     }
 
-    private async Task<short[]> Pcm(string file, double at)
+    private async Task<(float[] Mid, float[] Side)> Pcm(string file, int channels, double at, int seconds)
     {
         var psi = new ProcessStartInfo(encoder.EncoderPath) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in new[] { "-v", "error", "-nostdin", "-ss", at.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-t", Window.ToString(), "-map", "0:a:0", "-ac", "1", "-ar", Rate.ToString(), "-f", "s16le", "-" })
+        string[] split = channels >= 2 ? ["-af", "pan=stereo|c0=c0|c1=c1"] : ["-ac", "2"];
+        foreach (var a in (string[])["-v", "error", "-nostdin", "-ss", at.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-t", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture), "-map", "0:a:0", .. split, "-ar", Rate.ToString(System.Globalization.CultureInfo.InvariantCulture), "-f", "s16le", "-"])
         {
             psi.ArgumentList.Add(a);
         }
@@ -122,7 +146,7 @@ public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogge
         proc.ErrorDataReceived += (_, _) => { };
         proc.BeginErrorReadLine();
         using var ms = new MemoryStream();
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         try
         {
             await proc.StandardOutput.BaseStream.CopyToAsync(ms, limit.Token).ConfigureAwait(false);
@@ -133,48 +157,90 @@ public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogge
             proc.Kill(true);
         }
 
-        var samples = new short[ms.Length / 2];
-        Buffer.BlockCopy(ms.GetBuffer(), 0, samples, 0, samples.Length * 2);
-        return samples;
+        var raw = new short[ms.Length / 2];
+        Buffer.BlockCopy(ms.GetBuffer(), 0, raw, 0, raw.Length * 2);
+        var mid = new float[raw.Length / 2];
+        var side = new float[raw.Length / 2];
+        for (var i = 0; i < mid.Length; i++)
+        {
+            mid[i] = raw[2 * i] + raw[(2 * i) + 1];
+            side[i] = raw[2 * i] - raw[(2 * i) + 1];
+        }
+
+        return (mid, side);
     }
 
-    /// <summary>How many ms later the same sound is in b, or null when there is no clear match.</summary>
-    private static double? Correlate(short[] a, short[] b)
+    /// <summary>Finds where the start of a is in b (seconds), trying every speed.</summary>
+    private static (double Lag, double Speed, double Strength) Match((float[] Mid, float[] Side) a, (float[] Mid, float[] Side) b, double[] speeds)
     {
-        const int N = 1 << Bits;
-        var x = new Complex[N];
-        for (var i = 0; i < a.Length && i < N / 2; i++)
+        var best = (Lag: 0d, Speed: 1d, Strength: 0d);
+        foreach (var (x, y) in new[] { (a.Side, b.Side), (a.Mid, b.Mid) })
         {
-            x[i] = new Complex(a[i], 0);
+            if (x.All(v => v == 0) || y.All(v => v == 0))
+            {
+                continue;
+            }
+
+            var fa = Spectrum(x, 1);
+            foreach (var speed in speeds)
+            {
+                var (lag, strength) = Correlate(fa, Spectrum(y, speed));
+                if (strength > best.Strength)
+                {
+                    best = (lag * speed, speed, strength);
+                }
+
+                // Most copies do run at the same speed. A match this clear needs no other tries.
+                if (speed == 1 && strength > 60)
+                {
+                    return best;
+                }
+            }
         }
 
-        var y = new Complex[N];
-        for (var i = 0; i < b.Length && i < N / 2; i++)
+        return best;
+    }
+
+    private static Complex[] Spectrum(float[] d, double speed)
+    {
+        var c = new Complex[N];
+        for (var i = 0; i < N; i++)
         {
-            y[i] = new Complex(b[i], 0);
+            var at = i * speed;
+            var k = (int)at;
+            if (k + 1 >= d.Length)
+            {
+                break;
+            }
+
+            var f = at - k;
+            c[i] = new Complex((d[k] * (1 - f)) + (d[k + 1] * f), 0);
         }
 
-        Fft(x, false);
-        Fft(y, false);
+        Fft(c, false);
+        return c;
+    }
 
+    private static (double Lag, double Strength) Correlate(Complex[] a, Complex[] b)
+    {
         // Phase only, 100 Hz to 3400 Hz: loudness and equaliser differences between the copies do not matter.
         int lo = (int)(100L * N / Rate), hi = (int)(3400L * N / Rate);
+        var x = new Complex[N];
         for (var i = 0; i < N; i++)
         {
             var f = i <= N / 2 ? i : N - i;
-            var c = Complex.Conjugate(x[i]) * y[i];
+            var c = Complex.Conjugate(a[i]) * b[i];
             var m = c.Magnitude;
             x[i] = f < lo || f > hi || m < 1e-9 ? Complex.Zero : c / m;
         }
 
         Fft(x, true);
-        const int Max = 30 * Rate;
-        double Value(int lag) => x[lag >= 0 ? lag : N + lag].Real;
+        var max = 2 * Reach * Rate;
         var best = 0;
         double top = 0, sum = 0;
-        for (var l = -Max; l <= Max; l++)
+        for (var l = 0; l <= max; l++)
         {
-            var v = Value(l);
+            var v = x[l].Real;
             sum += v * v;
             if (v > top)
             {
@@ -183,8 +249,8 @@ public class OffsetFinder(IMediaEncoder encoder, IApplicationPaths paths, ILogge
             }
         }
 
-        var noise = Math.Sqrt(sum / ((2 * Max) + 1));
-        return top > noise * 12 ? best * 1000d / Rate : null;
+        var noise = Math.Sqrt(sum / (max + 1));
+        return noise > 0 ? (best / (double)Rate, top / noise) : (0, 0);
     }
 
     private static void Fft(Complex[] d, bool inverse)
