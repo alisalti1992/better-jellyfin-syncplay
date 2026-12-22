@@ -98,15 +98,15 @@ function setRate(r) { const keep = Math.abs(r - 1) > 0.005; if (video.preservesP
 // ---------- keeping in step ----------
 // Small differences are closed by playing up to 8% faster or slower (the pitch stays the same, nobody notices).
 // Only a big difference makes the picture jump.
-const sync = { correcting: false, lead: 250, aimed: 0, fresh: false, tries: 0, lastSeek: 0, drift: null, avg: [] };
+const sync = { correcting: false, lead: 250, aimed: 0, fresh: false, again: false, tries: 0, lastSeek: 0, target: -1, drift: null, avg: [] };
 function jump(ms, lead = 0) {
   const sec = Math.max(0, (ms + lead) / 1000);
-  sync.lastSeek = performance.now(); sync.aimed = lead; sync.fresh = lead > 0; sync.avg = [];
+  sync.lastSeek = performance.now(); sync.target = sec; sync.aimed = lead; sync.fresh = lead > 0; sync.avg = [];
   setRate(loaded.speed); sync.correcting = false;
   try { video.currentTime = Math.min(sec, isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : sec); } catch { /* not loaded yet */ }
 }
 function tick() {
-  if (!state || !me || switching || video.readyState < 1) return;
+  if (!state || !me || switching || video.readyState < 1 || phone.busy()) return;
   const want = wantMs(), at = video.currentTime * 1000, diff = at - want, since = performance.now() - sync.lastSeek;
   if (!running() || clock.now() < state.atMs) {
     if (!video.paused) video.pause();
@@ -126,6 +126,10 @@ function tick() {
     if (abs > 300 && sync.tries++ < 3) { jump(want, sync.lead); return; }
     sync.tries = 0;
   }
+  if (sync.again && sync.avg.length >= 3) {
+    // A skip made in Apple's player lands a little beside the others. Line up once, as after our own jumps.
+    sync.again = false; if (abs > 300) { sync.tries = 0; jump(want, sync.lead); return; }
+  }
   if (abs > 1500 && since > 2500) { sync.tries = 0; jump(want, sync.lead); return; }
   if (sync.correcting ? abs < 12 : abs < 40) { if (sync.correcting) { setRate(loaded.speed); sync.correcting = false; } return; }
   sync.correcting = true;
@@ -138,6 +142,44 @@ function start() {
     if (e.name === 'NotAllowedError' && !blocked) { blocked = true; toast('Your browser blocked playback. Tap the picture once.', 8000); }
   });
 }
+
+// ---------- full screen on an iPhone ----------
+// An iPhone lets only the film itself fill the screen, in Apple's player. Pausing and skipping there counts for the
+// whole party, like our own buttons, and the subtitles are handed over because that player shows nothing of this page.
+const phone = {
+  can: typeof video.webkitEnterFullscreen === 'function', until: 0, at: 0, since: 0, asked: 0, track: null, timer: 0, skipped: false,
+  on() { return !!video.webkitDisplayingFullscreen && !document.fullscreenElement && !document.webkitFullscreenElement; },
+  busy() {
+    const now = performance.now(), b = now < this.until; if (!b && !video.seeking) this.at = video.currentTime;
+    if (this.track && this.track.mode === 'showing' && !video.webkitDisplayingFullscreen && now - this.asked > 3000) this.subs(false);      // closed without a word, or never opened
+    return b;
+  },
+  mine() { return this.on() && !switching && state && !$('play').disabled && performance.now() - this.since > 900; },
+  open() {
+    if (three.view && three.view.mode !== 'off') { toast('An iPhone cannot show 3D films full screen. Turn it sideways for the biggest picture.', 6000); return; }
+    this.subs(true);
+    try { video.webkitEnterFullscreen(); } catch { this.subs(false); toast('The film is still loading. Try again in a moment.'); }
+  },
+  subs(show) {
+    if (this.track) { this.track.mode = 'hidden'; for (const c of [...(this.track.cues || [])]) this.track.removeCue(c); this.track.mode = 'disabled'; }
+    if (!show || !choice.subtitle || !cues.length || !window.VTTCue) return;
+    const from = media.versions.find(v => v.id === choice.subtitle.split(':')[0]) || {};
+    const at = ms => (loaded.offset + loaded.speed * (ms + subDelay - (from.offsetMs || 0)) / (from.speed || 1) - loaded.shift) / 1000;
+    this.track = this.track || video.addTextTrack('subtitles', 'Subtitles', 'en'); this.track.mode = 'showing'; this.asked = performance.now();
+    for (const c of cues) if (at(c.b) > 0) this.track.addCue(new VTTCue(Math.max(0, at(c.a)), at(c.b), c.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')));
+  },
+  // Apple's player also pauses while it closes. Only a pause that stays, with the player still open, is meant for the party.
+  pressed(what) {
+    this.until = performance.now() + 1600; clearTimeout(this.timer);
+    this.timer = setTimeout(() => { if (this.on() && video.paused === (what === 'pause') && state.playing === (what === 'pause')) cmd(what); this.until = performance.now() + 500; }, 600);
+  }
+};
+video.addEventListener('webkitbeginfullscreen', () => { phone.since = performance.now(); phone.subs(true); });
+video.addEventListener('webkitendfullscreen', () => { clearTimeout(phone.timer); phone.until = performance.now() + 400; phone.subs(false); wake(); });
+video.addEventListener('pause', () => { if (phone.mine() && running() && !video.ended) phone.pressed('pause'); });
+video.addEventListener('play', () => { if (phone.mine() && !state.playing) phone.pressed('play'); });
+video.addEventListener('seeking', () => { if (phone.mine() && Math.abs(video.currentTime - sync.target) > 0.5 && Math.abs(video.currentTime - phone.at) > 1.5) { phone.skipped = true; phone.until = performance.now() + 4000; } });
+video.addEventListener('seeked', () => { if (!phone.skipped) return; phone.skipped = false; phone.until = performance.now() + 1200; if (phone.mine()) { cmd('seek', filmAt(video.currentTime)); sync.again = true; sync.avg = []; } });
 
 // ---------- telling the server ----------
 let lastReport = 0, lastReady = null, lateSince = 0;
@@ -185,7 +227,7 @@ async function load(forceHls) {
   if (id !== loadId) return;
   if (hls) { hls.destroy(); hls = null; }
   loaded = { item, version: v.id, offset: v.offsetMs || 0, speed: v.speed || 1, shift: 0, mode: how.mode, reasons: how.reasons };
-  const at = Math.max(0, wantMs()) / 1000, url = api(how.url);
+  const at = Math.max(0, wantMs()) / 1000, url = api(how.url); three.film(v, how.mode === 'direct' || !!(window.Hls && Hls.isSupported()));
   const ready = () => { if (id !== loadId) return; switching = false; sync.tries = 0; jump(wantMs(), running() ? sync.lead : 0); paintTech(); };
   if (how.mode === 'direct' || !(window.Hls && Hls.isSupported())) {
     video.src = url; video.addEventListener('loadedmetadata', ready, { once: true }); video.load();
@@ -272,7 +314,7 @@ async function pickSubtitle(key, remember) {
     if (r && r.ok) cues = parse(await r.text()); else toast('These subtitles did not load.');
   }
   if (had !== choice.burn && remember !== false) load();
-  $('openSubs').setAttribute('aria-pressed', String(!!s)); paintOptions(); lastReport = 0;
+  $('openSubs').setAttribute('aria-pressed', String(!!s)); paintOptions(); lastReport = 0; if (phone.on()) phone.subs(true);
 }
 function parse(text) {
   const out = [], sec = s => { const p = s.trim().split(':').map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
@@ -294,6 +336,42 @@ function paintSubs() {
     text = cues.filter(c => t >= c.a && t < c.b).map(c => c.text).join('\n');
   }
   if (text !== shown) { shown = text; $('subs').firstChild.textContent = text; }
+}
+
+// ---------- 3D ----------
+// Films that hold the left and the right eye as alternating pictures (frame-sequential 3D). fs3d.js takes them apart.
+const three = {
+  view: null,
+  film(v, exact) {
+    if (!this.view) return;
+    this.view.source({ fps: v.fps, exact, hint: /\b3-?d\b|fs3d|frame.?(seq|alt)/i.test(`${v.name} ${v.videoTitle || ''}`) });
+    if (this.view.is3d) this.found(); else { if (this.view.mode !== 'off') this.view.set('off'); this.paint(); }
+  },
+  found() {
+    const old = store.get('3d', null); if (!this.view.vr && this.view.mode !== (old || 'flat')) this.view.set(old || 'flat');
+    if (!old) toast('This is a 3D film. Press 3D to choose how you see it.', 7000);
+    this.paint();
+  },
+  async pick(k) {
+    if (k !== 'vr') store.set('3d', k);
+    if (!await this.view.set(k)) toast(k === 'vr' ? 'The headset did not start. Try again.' : 'This browser cannot show 3D.');
+    this.paint();
+  },
+  paint() {
+    const on = !!this.view && this.view.is3d; $('three').hidden = $('threeBox').hidden = !on; if (!on) return;
+    choices($('threes'), 'three', BspStereo.modes(), this.view.mode, k => this.pick(k)); $('threeSwap').checked = this.view.swap;
+  }
+};
+if (window.BspStereo && BspStereo.supported) {
+  three.view = BspStereo.create(video, {
+    shift: () => loaded.shift,
+    overlay: m => { if (m === 'vr') paintSubs(); return /^(vr|half|sbs)$/.test(m) && shown ? { text: shown, box: $('subBox').checked, size: 1 + subSize * 0.15 } : null; },
+    control: k => { const b = $({ toggle: 'play' }[k] || k); if (!b.disabled) b.click(); },
+    on3d: () => three.found(), onchange: () => three.paint(),
+    onslow: () => toast('This device is too slow for this 3D film, so you see it flat.', 7000)
+  });
+  three.view.swap = store.get('3dswap', false);
+  addEventListener('bsp-headset', () => three.paint());
 }
 
 // ---------- drawing ----------
@@ -426,11 +504,15 @@ const vol = () => { const m = video.muted || !video.volume; icon($('mute'), m ? 
 video.volume = store.get('volume', 1); video.onvolumechange = vol; vol();
 $('volume').oninput = () => { video.muted = false; video.volume = +$('volume').value; if (video.volume) store.set('volume', video.volume); vol(); };
 $('mute').onclick = () => { if (!video.volume) video.volume = store.get('volume', 1); else video.muted = !video.muted; };
-$('full').hidden = !(stage.requestFullscreen || stage.webkitRequestFullscreen);
+$('full').hidden = !(stage.requestFullscreen || stage.webkitRequestFullscreen || phone.can);
 $('full').onclick = () => {
+  const ask = stage.requestFullscreen || stage.webkitRequestFullscreen;
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  else { const p = (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage); if (p) p.catch(() => {}); }
+  else if (ask) { const p = ask.call(stage); if (p) p.catch(() => { if (phone.can) phone.open(); }); }
+  else phone.open();
 };
+$('three').onclick = () => { if (isOpen('version')) { drawer(null); return; } drawer('version'); $('threeBox').scrollIntoView({ block: 'start' }); };
+$('threeSwap').onchange = () => { store.set('3dswap', three.view.swap = $('threeSwap').checked); };
 $('invite').onclick = async () => {
   const link = location.origin + location.pathname;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { navigator.share({ title: state.title, url: link }).catch(() => {}); return; }
@@ -514,5 +596,5 @@ $('joinForm').onsubmit = async e => {
   $('joinBtn').disabled = false;
 };
 // For tests and bug reports.
-window.bsp = { pickVersion, pickAudio, pickQuality, pickSubtitle, subs, drawer, get state() { return state; }, get loaded() { return loaded; }, get media() { return media; }, get choice() { return choice; }, sync, clock, partyMs, wantMs, caps };
+window.bsp = { three, phone, pickVersion, pickAudio, pickQuality, pickSubtitle, subs, drawer, get state() { return state; }, get loaded() { return loaded; }, get media() { return media; }, get choice() { return choice; }, sync, clock, partyMs, wantMs, caps };
 })();

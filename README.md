@@ -9,6 +9,8 @@ It is a Jellyfin plugin for **Jellyfin 12.4 or newer**. It replaces the SyncPlay
 - **Invite link.** Friends need nothing but a browser. When you create a party you choose whether they can join **without a Jellyfin account**. If not, they sign in on the join page. The link only opens that film, or that series, and stops working when you delete the party.
 - **Everyone picks their own version, sound, subtitles and quality.** One person can watch the Thai dub while another watches the original with English subtitles.
 - **Versions are lined up automatically.** Two copies of a film rarely start at the same moment, and often do not even run at the same speed (24, 23.976 or 25 pictures a second, which adds up to seconds or even minutes by the end). The plugin compares their sound at several points and corrects both. Dubbed copies work too.
+- **Frame-sequential 3D (FS3D).** For films that hold the left and the right eye as alternating pictures, both the party page and Jellyfin's own player get a **3D** button. See below.
+- **Full screen on iPhone.** An iPhone only lets the film itself fill the screen, in Apple's player. Pausing and skipping there counts for the whole party, and your subtitles come along.
 - **Subtitles from any version** can be used with any other. Their timing is corrected as well.
 - **It stays in sync.** The server keeps the film's time and each browser follows it. Small differences are closed by playing slightly faster or slower, so the picture does not jump.
 - **A bad connection does not ruin the evening.** The group waits up to 12 seconds for someone who is loading. Someone who stalls again and again is no longer waited for, and catches up alone.
@@ -26,6 +28,28 @@ It is a Jellyfin plugin for **Jellyfin 12.4 or newer**. It replaces the SyncPlay
 3. Reload Jellyfin in your browser. Films and episodes now have a purple **Watch together** button. The same button at the top of the page lists your open parties.
 
 Settings are under **Dashboard → Plugins → Better SyncPlay**.
+
+## 3D films
+
+Frame-sequential 3D ("FS3D") stores the two eyes one after the other: left, right, left, right, each a full picture, at about 48 pictures a second. In an ordinary player that looks double. The plugin takes the eyes apart in the browser and shows them the way your screen needs it:
+
+| Choice | For |
+|---|---|
+| Flat | Any screen, a normal 2D picture. This is the start setting |
+| VR headset | A big 3D screen in front of you. Shown when the browser has a headset (WebXR, needs https). Trigger: pause and play. Stick left and right: skip 10 seconds. Stick up and down: size of the screen. Grip: put the screen back in front of you |
+| Side by side, for a 3D TV | Set the TV to side by side |
+| Side by side, full width | 3D glasses with a screen for each eye, or a phone in a viewer |
+| Frame sequential | 3D projectors and screens with shutter glasses, at 120 Hz |
+| Red and cyan glasses | Any screen |
+
+Everyone in a party chooses for themselves, so one person can watch in 3D while the others watch the 2D version. Subtitles are drawn for each eye.
+
+- The 3D button appears for films with about 48 to 60 pictures a second that have "3D" in their version name, or whose pictures show that they come in pairs.
+- If near things look far away, turn on **Swap the eyes**.
+- Best in Chrome, Edge and other Chromium browsers (the Quest browser is one). In Firefox the picture can stay flat: it does not tell exactly which picture it is showing, so the plugin shows 3D there only once the pictures themselves have confirmed which eye is which.
+- Full screen on an iPhone is not possible in 3D, because Apple's player shows the film as it is in the file.
+- It works in browsers, and in apps that show Jellyfin's web pages. Apps with their own player (Android TV, Swiftfin) are not changed. You can turn the button in Jellyfin's own player off in the settings.
+- Jellyfin 12.4 cannot *convert* a 3D file that carries the 3D mark both in the MKV header and in the picture ("File exists" in the ffmpeg log). It then fails with picture subtitles or a lower quality. Removing the mark from the header helps, without touching the picture: `mkvpropedit film.mkv --edit track:v1 --delete stereo-mode`
 
 ## How the sync works
 
@@ -49,7 +73,9 @@ Test films with the frame number painted into the picture, Jellyfin 12.4, severa
 | 2.5 s after switching version while playing | 17 to 42 ms |
 | Simulated slow line, 150 ms round trip | 67 to 108 ms |
 
-Real networks differ more. Safari, Firefox and phones have not been measured yet.
+3D, read from the picture in the same way (Chromium, and WebKit, the engine of Safari): every pair shown had the right eye on the right side and both eyes from the same moment, also after skipping, while paused, and when joining in the middle.
+
+Real networks differ more. Real iPhones, headsets, 3D TVs and projectors have not been measured yet; the headset was an emulated Quest 3.
 
 ## Good to know
 

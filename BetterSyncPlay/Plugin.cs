@@ -14,6 +14,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Hide Jellyfin's own SyncPlay button and show ours in its place.</summary>
     public bool ReplaceSyncPlay { get; set; } = true;
 
+    /// <summary>Show the 3D button for frame-sequential 3D films in Jellyfin's own player too.</summary>
+    public bool ThreeD { get; set; } = true;
+
     /// <summary>A party nobody is in is deleted after this many hours, and its link stops working.</summary>
     public int IdleHours { get; set; } = 4;
 }

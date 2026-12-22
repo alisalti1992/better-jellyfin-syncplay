@@ -39,6 +39,7 @@
       <button id="nextEp" class="ib" data-icon="next" data-tip="Next episode" aria-label="Next episode" hidden></button>
       <button id="openSubs" class="ib" data-icon="cc" data-tip="Subtitles" aria-label="Subtitles" aria-controls="drawer"></button>
       <button id="openVersion" class="ib" data-icon="tune" data-tip="Version and sound" aria-label="Version and sound" aria-controls="drawer"></button>
+      <button id="three" class="ib" data-tip="3D picture" aria-label="3D picture" aria-controls="drawer" hidden><b>3D</b></button>
       <button id="full" class="ib" data-icon="full" data-tip="Full screen" aria-label="Full screen"></button>
     </div>
   </footer>
@@ -53,6 +54,10 @@
     <section id="pane-version" role="tabpanel" aria-labelledby="tab-version">
       <p class="hint">Only changes what you see. The others keep their own.</p>
       <div id="versions" role="radiogroup" aria-label="Version"></div>
+      <div id="threeBox" hidden>
+        <h3>3D picture</h3><div id="threes" role="radiogroup" aria-label="3D picture"></div>
+        <label class="row"><span>Swap the eyes<small>If near things look far away</small></span><input type="checkbox" class="switch" id="threeSwap"></label>
+      </div>
       <h3 id="audioHead">Sound</h3><div id="audios" role="radiogroup" aria-label="Sound"></div>
       <h3>Quality</h3>
       <div id="qualities" class="chips" role="radiogroup" aria-label="Quality"></div>
@@ -103,6 +108,7 @@
 </main>
 <div id="toasts" role="status"></div>
 <script src="../assets/hls.min.js?v=__V__"></script>
+<script src="../assets/fs3d.js?v=__V__"></script>
 <script src="../assets/party.js?v=__V__"></script>
 </body>
 </html>

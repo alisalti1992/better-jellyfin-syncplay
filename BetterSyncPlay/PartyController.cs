@@ -63,7 +63,9 @@ public partial class PartyController(
         {
             using var r = new StreamReader(s);
             Response.Headers.CacheControl = "no-cache";
-            return Content(r.ReadToEnd().Replace("__REPLACE__", (Plugin.Instance?.Configuration.ReplaceSyncPlay ?? true) ? "true" : "false", StringComparison.Ordinal), type);
+            var c = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            return Content(r.ReadToEnd().Replace("__REPLACE__", c.ReplaceSyncPlay ? "true" : "false", StringComparison.Ordinal).Replace("__THREE__", c.ThreeD ? "true" : "false", StringComparison.Ordinal)
+                .Replace("__V__", typeof(Plugin).Assembly.GetName().Version!.ToString(), StringComparison.Ordinal), type);
         }
 
         return File(s, type);
@@ -385,6 +387,7 @@ if (p is null)
                 height = v.Source.VideoStream?.Height,
                 width = v.Source.VideoStream?.Width,
                 fps = v.Source.VideoStream?.RealFrameRate,
+                videoTitle = v.Source.VideoStream?.Title,
                 durationMs = Ms(v.Source.RunTimeTicks),
                 checking = !v.Timing.IsCompleted,
                 offsetMs = v.Timing.IsCompletedSuccessfully ? v.Timing.Result.OffsetMs : 0,

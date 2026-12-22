@@ -6,6 +6,10 @@
       <div class="checkboxContainer checkboxContainer-withDescription">
         <label class="emby-checkbox-label"><input id="bspReplace" type="checkbox" is="emby-checkbox"><span>Replace Jellyfin's own SyncPlay button</span></label>
       </div>
+      <div class="checkboxContainer checkboxContainer-withDescription">
+        <label class="emby-checkbox-label"><input id="bspThree" type="checkbox" is="emby-checkbox"><span>3D button in Jellyfin's own player</span></label>
+        <div class="fieldDescription checkboxFieldDescription">Appears for frame-sequential 3D films (FS3D), where the left and the right eye alternate.</div>
+      </div>
       <div class="inputContainer">
         <input id="bspHours" type="number" min="1" max="720" is="emby-input" label="Delete an empty party after (hours)">
       </div>
@@ -15,11 +19,11 @@
   <script>
   (() => {
     const id = '5d0c7f3e-0b7e-4c1f-9f55-6a1d2f8e4b90', page = document.querySelector('#BetterSyncPlayConfig'), q = s => page.querySelector(s);
-    page.addEventListener('pageshow', () => ApiClient.getPluginConfiguration(id).then(c => { q('#bspReplace').checked = c.ReplaceSyncPlay; q('#bspHours').value = c.IdleHours || 4; }));
+    page.addEventListener('pageshow', () => ApiClient.getPluginConfiguration(id).then(c => { q('#bspReplace').checked = c.ReplaceSyncPlay; q('#bspThree').checked = c.ThreeD; q('#bspHours').value = c.IdleHours || 4; }));
     q('#bspForm').addEventListener('submit', e => {
       e.preventDefault();
       ApiClient.getPluginConfiguration(id).then(c => {
-        c.ReplaceSyncPlay = q('#bspReplace').checked; c.IdleHours = Math.max(1, parseInt(q('#bspHours').value, 10) || 4);
+        c.ReplaceSyncPlay = q('#bspReplace').checked; c.ThreeD = q('#bspThree').checked; c.IdleHours = Math.max(1, parseInt(q('#bspHours').value, 10) || 4);
         return ApiClient.updatePluginConfiguration(id, c);
       }).then(r => Dashboard.processPluginConfigurationUpdateResult(r));
     });
