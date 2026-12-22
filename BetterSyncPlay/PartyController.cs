@@ -396,7 +396,7 @@ if (p is null)
                 codec = v.Source.VideoStream?.Codec,
                 bitrate = v.Source.Bitrate,
                 audio = v.Source.MediaStreams.Where(s => s.Type == MediaStreamType.Audio).Select(s => new { index = s.Index, language = s.Language, title = s.DisplayTitle, isDefault = s.IsDefault }),
-                subtitles = v.Source.MediaStreams.Where(s => s.Type == MediaStreamType.Subtitle).Select(s => new { index = s.Index, language = s.Language, title = s.DisplayTitle, text = s.IsTextSubtitleStream, forced = s.IsForced })
+                subtitles = v.Source.MediaStreams.Where(s => s.Type == MediaStreamType.Subtitle).Select(s => new { index = s.Index, language = s.Language, title = s.DisplayTitle, text = s.IsTextSubtitleStream, forced = s.IsForced, codec = s.Codec })
             })
         });
     }
@@ -522,12 +522,15 @@ if (p is null)
         }
 
         var src = Versions(video).Select(v => v.Source).FirstOrDefault(s => s.Id == versionId);
-        if (src?.MediaStreams.Any(s => s.Type == MediaStreamType.Subtitle && s.Index == index && s.IsTextSubtitleStream) != true)
+        var sub = src?.MediaStreams.FirstOrDefault(s => s.Type == MediaStreamType.Subtitle && s.Index == index);
+        // Text as WebVTT. Blu-ray picture subtitles (PGS) as they are in the film: the page draws them itself.
+        var format = sub is null ? null : sub.IsTextSubtitleStream ? "vtt" : string.Equals(sub.Codec, "pgssub", StringComparison.OrdinalIgnoreCase) ? "sup" : null;
+        if (src is null || format is null)
         {
             return NotFound();
         }
 
-        return await Forward($"Videos/{src.Id}/{src.Id}/Subtitles/{index}/0/Stream.vtt", "bsp-" + m.Id).ConfigureAwait(false);
+        return await Forward($"Videos/{src.Id}/{src.Id}/Subtitles/{index}/0/Stream.{format}", "bsp-" + m.Id).ConfigureAwait(false);
     }
 
     [GeneratedRegex("^videos/([0-9a-f-]{32,36})/(master\\.m3u8|main\\.m3u8|hls1/[\\w-]+/-?\\d+\\.(mp4|m4s|ts))$", RegexOptions.IgnoreCase)]

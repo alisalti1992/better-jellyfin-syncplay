@@ -215,7 +215,12 @@ async function player() {
   player.busy = true;
   try { await loadThree(); } catch { return; } finally { player.busy = false; }
   if (!window.BspStereo.supported || film || !video.isConnected) return;
-  const press = s => { const b = document.querySelector('#videoOsdPage:not(.hide) ' + s); if (b) b.click(); };
+  const press = s => { const b = document.querySelector('#videoOsdPage:not(.hide) ' + s); if (b) b.click(); return !!b; };
+  const seek = s => {                                // what the browser has it goes to itself; for the rest Jellyfin's own time line is moved, which fetches it
+    const d = video.duration, r = video.seekable, bar = document.querySelector('#videoOsdPage:not(.hide) .osdPositionSlider'); s = Math.max(0, d > 0 && Number.isFinite(d) ? Math.min(s, d - 0.5) : s);
+    for (let i = 0; i < r.length; i++) if (s >= r.start(i) && s <= r.end(i)) { video.currentTime = s; return; }
+    if (bar && d > 0 && Number.isFinite(d)) { bar.value = s / d * 100; bar.dispatchEvent(new Event('change', { bubbles: true })); } else video.currentTime = s;
+  };
   const view = window.BspStereo.create(video, {
     overlay(mode) {
       const box = video.parentNode, own = nativeCues(video);
@@ -231,7 +236,12 @@ async function player() {
       const X = v => to.x + (v - from.x) / from.w * to.w, Y = v => to.y + (v - from.y) / from.h * to.h, l = (a.left - b.left) / b.width, t = (a.top - b.top) / b.height;
       return { canvas: c, rect: [X(l), Y(t), a.width / b.width / from.w * to.w, a.height / b.height / from.h * to.h] };
     },
-    control: k => press({ toggle: '.btnPause', back: '.btnRewind', fwd: '.btnFastForward' }[k]),
+    control: (k, v) => {                             // Jellyfin's own pause button where it is there, so that its player knows; else the film itself
+      if (k === 'seek') seek(v); else if (k === 'back' || k === 'fwd') seek(video.currentTime + (k === 'fwd' ? 10 : -10));
+      else if (k === 'toggle' && !press('.btnPause')) { if (video.paused) video.play().catch(() => {}); else video.pause(); }
+    },
+    state: () => ({ paused: video.paused, time: video.currentTime, duration: video.duration || 0, can: true }),
+    onswap: v => save('3dswap', v),
     on3d: () => start3d(), onchange: threeButton
   });
   view.swap = saved('3dswap', false); film = { video, view, id: null };

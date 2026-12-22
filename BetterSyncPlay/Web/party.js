@@ -274,9 +274,9 @@ async function openItem() {
   if (!v) { toast('This film has no playable file.', 9000); return; }
   choice.version = v.id;
   const a = v.audio.find(x => wantLang && x.language === wantLang) || v.audio.find(x => x.isDefault) || v.audio[0];
-  choice.audio = a ? a.index : null; choice.subtitle = null; choice.burn = null; nudge = 0; subDelay = 0; cues = [];
+  choice.audio = a ? a.index : null; choice.subtitle = null; choice.burn = null; nudge = 0; subDelay = 0; cues = []; pic.set(null);
   paintOptions();
-  const s = wantSub && subs().find(x => x.lang === wantSub && !x.burn); if (s) await pickSubtitle(s.key, false);
+  const s = wantSub && (subs().find(x => x.lang === wantSub && !x.burn && !x.pic) || subs().find(x => x.lang === wantSub && x.pic)); if (s) await pickSubtitle(s.key, false);
   $('prevEp').hidden = !(me.host && media.prev); $('nextEp').hidden = !(me.host && media.next); $('nextName').textContent = media.next || '';
   retries = 0; load(); waitForOffsets();
 }
@@ -296,22 +296,30 @@ const words = (t, l) => (t || '').split(' - ').filter(x => x && !NOISE.test(x.tr
 function subs() {
   const v = version(), list = []; if (!v) return list;
   for (const x of [v, ...media.versions.filter(y => y !== v)]) for (const s of x.subtitles) {
-    if (!s.text && x !== v) continue;              // picture subtitles only exist inside their own file
     const l = lang(s.language), name = l || words(s.title) || 'Unknown language';
-    list.push({ key: `${x.id}:${s.index}`, name, lang: s.language || '', burn: s.text ? null : s.index, more: [l && words(s.title, l), s.forced && 'signs and songs only', x !== v && `from ${label(x)}`, !s.text && 'picture subtitles, the server adds them'].filter(Boolean).join(' · ') });
+    const own = !s.text && pic.can && /^pgs/i.test(s.codec || '');      // Blu-ray picture subtitles: this page draws them itself
+    if (!s.text && !own && x !== v) continue;      // the others the server has to add to the picture, which it can only do inside their own file
+    list.push({ key: `${x.id}:${s.index}`, name, lang: s.language || '', burn: s.text || own ? null : s.index, pic: own, more: [l && words(s.title, l), s.forced && 'signs and songs only', x !== v && `from ${label(x)}`, !s.text && (own ? 'picture subtitles' : 'picture subtitles, the server adds them')].filter(Boolean).join(' · ') });
   }
   return list;
 }
 async function pickSubtitle(key, remember) {
   const s = subs().find(x => x.key === key), had = choice.burn;
-  cues = []; choice.subtitle = null; choice.burn = null;
+  cues = []; pic.set(null); choice.subtitle = null; choice.burn = null;
   if (remember) store.set('sublang', s ? s.lang || null : null);
   if (s && s.burn !== null) choice.burn = s.burn;
   else if (s) {
     choice.subtitle = key;
-    const [v, i] = key.split(':'), r = await call(mine(`sub/${v}/${i}`)).catch(() => null);
-    if (choice.subtitle !== key) return;
-    if (r && r.ok) cues = parse(await r.text()); else toast('These subtitles did not load.');
+    if (s.pic && pic.kept.key === key) pic.set(pic.kept.data);
+    else {
+      // The first time the server has to read them out of the film, which for a long film takes a while.
+      const slow = s.pic ? setTimeout(() => toast('Getting the subtitles out of the film. The first time this can take a minute or two.', 9000), 2500) : 0;
+      const [v, i] = key.split(':'), r = await call(mine(`sub/${v}/${i}`)).catch(() => null), got = r && r.ok ? await (s.pic ? r.arrayBuffer() : r.text()).catch(() => null) : null;
+      clearTimeout(slow); if (choice.subtitle !== key) return;
+      if (got === null) toast(s.pic ? 'These subtitles are not ready yet. Choose them again in a minute.' : 'These subtitles did not load.');
+      else if (s.pic) { const data = BspPgs.read(got); if (data.sets.length) { pic.kept = { key, data }; pic.set(data); } else toast('These subtitles did not load.'); }
+      else cues = parse(got);
+    }
   }
   if (had !== choice.burn && remember !== false) load();
   $('openSubs').setAttribute('aria-pressed', String(!!s)); paintOptions(); lastReport = 0; if (phone.on()) phone.subs(true);
@@ -327,16 +335,43 @@ function parse(text) {
 }
 let shown = '';
 function paintSubs() {
-  let text = '';
-  if (choice.subtitle && cues.length && video.readyState > 0) {
+  let text = '', t = null;
+  if (choice.subtitle && (cues.length || pic.data) && video.readyState > 0) {
     // Subtitles from another version run in that version's time.
     const from = media.versions.find(v => v.id === choice.subtitle.split(':')[0]);
     const film = filmAt(video.currentTime);
-    const t = (from ? (from.offsetMs || 0) + (from.speed || 1) * film : film) - subDelay;
+    t = (from ? (from.offsetMs || 0) + (from.speed || 1) * film : film) - subDelay;
     text = cues.filter(c => t >= c.a && t < c.b).map(c => c.text).join('\n');
   }
   if (text !== shown) { shown = text; $('subs').firstChild.textContent = text; }
+  pic.paint(t);
 }
+// Where a picture of this shape lies in a box of that shape, in parts of the box.
+const fit = (box, shape) => shape > box ? { x: 0, w: 1, h: box / shape, y: (1 - box / shape) / 2 } : { y: 0, h: 1, w: shape / box, x: (1 - shape / box) / 2 };
+/* Picture subtitles (PGS). pgs.js reads them; here they are drawn on a page as large as the film's picture, which lies over the film.
+   An iPhone shows films full screen in Apple's own player, where a page cannot draw: there the server still adds them. */
+const pic = {
+  can: !!window.BspPgs && !(phone.can && !stage.requestFullscreen && !stage.webkitRequestFullscreen),
+  data: null, kept: {}, page: $('subPic'), at: -2, box: null, stamp: 0, placed: false,
+  set(data) { this.data = data; this.at = -2; this.box = null; this.page.hidden = true; this.stamp++; },
+  paint(t) {
+    if (!this.data) return;
+    const k = t === null ? -1 : this.data.at(t);
+    if (k !== this.at) { this.at = k; this.box = k < 0 ? null : this.data.draw(k, this.page); this.stamp++; this.page.hidden = !this.box; this.placed = false; }
+    if (!this.box || this.placed) return;
+    // as wide as the film's picture and around its middle (a film cut to a wide strip still has subtitles made for the full height)
+    const f = fit(video.offsetWidth / video.offsetHeight, this.shape()), w = video.offsetWidth * f.w, h = w * this.page.height / this.page.width, s = this.page.style;
+    s.left = video.offsetLeft + video.offsetWidth * f.x + 'px'; s.top = video.offsetTop + video.offsetHeight * (f.y + f.h / 2) - h / 2 + 'px'; s.width = w + 'px'; s.height = h + 'px'; this.placed = true;
+  },
+  shape: () => video.videoWidth / video.videoHeight || 16 / 9,
+  // for the 3D views, which draw the subtitles into each eye: the page, where it lies in a view of that shape, and where on it something is
+  eyes(mode, view) {
+    const p = this.shape(), tall = p / (this.page.width / this.page.height), to = mode === 'vr' ? { x: 0, y: 0, w: 1, h: 1 } : fit(mode === 'sbs' ? view / 2 : view, p);
+    return { canvas: this.page, rect: [to.x, to.y + (1 - tall) / 2 * to.h, to.w, tall * to.h], band: this.box, stamp: this.stamp };
+  }
+};
+if (window.ResizeObserver) new ResizeObserver(() => { pic.placed = false; }).observe(video);
+video.addEventListener('resize', () => { pic.placed = false; });
 
 // ---------- 3D ----------
 // Films that hold the left and the right eye as alternating pictures (frame-sequential 3D). fs3d.js takes them apart.
@@ -365,8 +400,14 @@ const three = {
 if (window.BspStereo && BspStereo.supported) {
   three.view = BspStereo.create(video, {
     shift: () => loaded.shift,
-    overlay: m => { if (m === 'vr') paintSubs(); return /^(vr|half|sbs)$/.test(m) && shown ? { text: shown, box: $('subBox').checked, size: 1 + subSize * 0.15 } : null; },
-    control: k => { const b = $({ toggle: 'play' }[k] || k); if (!b.disabled) b.click(); },
+    overlay: m => {
+      if (m === 'vr') paintSubs(); if (!/^(vr|half|sbs)$/.test(m)) return null;
+      if (pic.box) { const c = three.view.canvas; return pic.eyes(m, c.clientWidth / c.clientHeight || pic.shape()); }
+      return shown ? { text: shown, box: $('subBox').checked, size: 1 + subSize * 0.15 } : null;
+    },
+    control: (k, v) => { if (k === 'seek') { if (!$('play').disabled) cmd('seek', v * 1000); return; } const b = $({ toggle: 'play' }[k] || k); if (!b.disabled) b.click(); },
+    state: () => ({ paused: !state || !state.playing, time: partyMs() / 1000, duration: state ? (state.durationMs || 0) / 1000 : 0, can: !$('play').disabled }),
+    onswap: v => { store.set('3dswap', v); $('threeSwap').checked = v; },
     on3d: () => three.found(), onchange: () => three.paint(),
     onslow: () => toast('This device is too slow for this 3D film, so you see it flat.', 7000)
   });
@@ -596,5 +637,5 @@ $('joinForm').onsubmit = async e => {
   $('joinBtn').disabled = false;
 };
 // For tests and bug reports.
-window.bsp = { three, phone, pickVersion, pickAudio, pickQuality, pickSubtitle, subs, drawer, get state() { return state; }, get loaded() { return loaded; }, get media() { return media; }, get choice() { return choice; }, sync, clock, partyMs, wantMs, caps };
+window.bsp = { three, phone, pic, pickVersion, pickAudio, pickQuality, pickSubtitle, subs, drawer, get state() { return state; }, get loaded() { return loaded; }, get media() { return media; }, get choice() { return choice; }, sync, clock, partyMs, wantMs, caps };
 })();

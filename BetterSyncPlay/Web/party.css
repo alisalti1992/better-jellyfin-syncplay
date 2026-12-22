@@ -15,7 +15,7 @@ small{font-size:13px;color:var(--dim)}
 #stage.idle{cursor:none}
 video,.bsp3d{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .bsp3d{pointer-events:none;background:#000}
-.bsp3d-split #subs{visibility:hidden}
+.bsp3d-split #subs,.bsp3d-split #subPic{visibility:hidden}
 #three b{font-size:15px;font-weight:750;letter-spacing:-.02em}
 #shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(6,5,9,.78),transparent 130px),linear-gradient(to top,rgba(6,5,9,.88),transparent 190px);transition:opacity .25s}
 .idle #shade,.idle #top,.idle #bottom{opacity:0}
@@ -24,6 +24,7 @@ video,.bsp3d{position:absolute;inset:0;width:100%;height:100%;object-fit:contain
 #subs span{white-space:pre-line;font-weight:600;line-height:1.36;text-shadow:0 0 2px #000,0 0 5px #000,0 1px 3px #000;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #subs.box span{background:rgba(0,0,0,.72);text-shadow:none;padding:.08em .4em;border-radius:.18em}
 #stage:not(.idle) #subs{transform:translateY(-96px)}
+#subPic{position:absolute;pointer-events:none;z-index:1}
 
 /* ---- bars ---- */
 #top,#bottom{position:absolute;left:0;right:0;z-index:3;transition:opacity .25s;padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right))}

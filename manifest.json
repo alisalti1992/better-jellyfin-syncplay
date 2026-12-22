@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.4.0.0",
+        "changelog": "VR headset: take the screen and place it anywhere, bend it, resize it; pointers and a board with time line, play, skip and settings; your own room instead of the dark one, as bright as you like; subtitles on a sheet of their own below, over or above the screen. Blu-ray picture subtitles (PGS) are drawn by the party page itself, without converting the film.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/alisalti1992/better-jellyfin-syncplay/releases/download/v0.4.0.0/better-syncplay_0.4.0.0.zip",
+        "checksum": "a0a02ab0f88b965eaec35ef9e6925fd0",
+        "timestamp": "2026-12-22T17:51:15Z"
+      },
+      {
         "version": "0.3.0.0",
         "changelog": "Full screen on iPhone: the film opens in Apple's player, and pausing or skipping there still counts for the whole party. New 3D button for frame-sequential 3D films, in the party page and in Jellyfin's own player: flat, VR headset, side by side for a 3D TV, shutter glasses, red and cyan glasses. Left and right are found from the picture.",
         "targetAbi": "12.4.0.0",

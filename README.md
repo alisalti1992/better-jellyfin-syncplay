@@ -9,9 +9,9 @@ It is a Jellyfin plugin for **Jellyfin 12.4 or newer**. It replaces the SyncPlay
 - **Invite link.** Friends need nothing but a browser. When you create a party you choose whether they can join **without a Jellyfin account**. If not, they sign in on the join page. The link only opens that film, or that series, and stops working when you delete the party.
 - **Everyone picks their own version, sound, subtitles and quality.** One person can watch the Thai dub while another watches the original with English subtitles.
 - **Versions are lined up automatically.** Two copies of a film rarely start at the same moment, and often do not even run at the same speed (24, 23.976 or 25 pictures a second, which adds up to seconds or even minutes by the end). The plugin compares their sound at several points and corrects both. Dubbed copies work too.
-- **Frame-sequential 3D (FS3D).** For films that hold the left and the right eye as alternating pictures, both the party page and Jellyfin's own player get a **3D** button. See below.
+- **Frame-sequential 3D (FS3D).** For films that hold the left and the right eye as alternating pictures, both the party page and Jellyfin's own player get a **3D** button. In a VR headset the film is a screen you can place, bend and resize, in a dark room or in your own. See below.
 - **Full screen on iPhone.** An iPhone only lets the film itself fill the screen, in Apple's player. Pausing and skipping there counts for the whole party, and your subtitles come along.
-- **Subtitles from any version** can be used with any other. Their timing is corrected as well.
+- **Subtitles from any version** can be used with any other. Their timing is corrected as well. Blu-ray picture subtitles (PGS) are drawn by the page itself, so the server does not have to convert the film for them.
 - **It stays in sync.** The server keeps the film's time and each browser follows it. Small differences are closed by playing slightly faster or slower, so the picture does not jump.
 - **A bad connection does not ruin the evening.** The group waits up to 12 seconds for someone who is loading. Someone who stalls again and again is no longer waited for, and catches up alone.
 - **The host is in charge.** Delete a party from Jellyfin or from inside it (the red bin), move to the next episode, keep the controls to yourself, or change who may join. An empty party deletes itself after 4 hours, or after the time you set.
@@ -36,7 +36,7 @@ Frame-sequential 3D ("FS3D") stores the two eyes one after the other: left, righ
 | Choice | For |
 |---|---|
 | Flat | Any screen, a normal 2D picture. This is the start setting |
-| VR headset | A big 3D screen in front of you. Shown when the browser has a headset (WebXR, needs https). Trigger: pause and play. Stick left and right: skip 10 seconds. Stick up and down: size of the screen. Grip: put the screen back in front of you |
+| VR headset | A big 3D screen in a dark room or in your own room, with pointers, controls and settings. Shown when the browser has a headset (WebXR, needs https). See [In a VR headset](#in-a-vr-headset) |
 | Side by side, for a 3D TV | Set the TV to side by side |
 | Side by side, full width | 3D glasses with a screen for each eye, or a phone in a viewer |
 | Frame sequential | 3D projectors and screens with shutter glasses, at 120 Hz |
@@ -49,7 +49,35 @@ Everyone in a party chooses for themselves, so one person can watch in 3D while 
 - Best in Chrome, Edge and other Chromium browsers (the Quest browser is one). In Firefox the picture can stay flat: it does not tell exactly which picture it is showing, so the plugin shows 3D there only once the pictures themselves have confirmed which eye is which.
 - Full screen on an iPhone is not possible in 3D, because Apple's player shows the film as it is in the file.
 - It works in browsers, and in apps that show Jellyfin's web pages. Apps with their own player (Android TV, Swiftfin) are not changed. You can turn the button in Jellyfin's own player off in the settings.
-- Jellyfin 12.4 cannot *convert* a 3D file that carries the 3D mark both in the MKV header and in the picture ("File exists" in the ffmpeg log). It then fails with picture subtitles or a lower quality. Removing the mark from the header helps, without touching the picture: `mkvpropedit film.mkv --edit track:v1 --delete stereo-mode`
+- Jellyfin 12.4 cannot *convert* a 3D file that carries the 3D mark both in the MKV header and in the picture ("File exists" in the ffmpeg log, "Playback Error" on screen). Everything that needs a conversion then fails: a lower quality, and subtitles that the server has to press into the picture. Played as it is, the film is fine.
+  - In the party page Blu-ray picture subtitles (PGS) need no conversion: the page draws them itself.
+  - In Jellyfin's own player turn on **Settings → Subtitles → Experimental PGS and VobSub subtitle rendering**, which does the same there.
+  - For a lower quality the file itself has to be repaired. Removing the mark from the header does it, without touching the picture: `mkvpropedit film.mkv --edit track:v1 --delete stereo-mode`
+
+### In a VR headset
+
+Choose **VR headset** and the film hangs in front of you as a big 3D screen. Point a controller, or a hand, at the screen and a board with the controls appears below it: the time line, play, skip, **Centre**, **Settings** and **Leave**. It goes away again when you stop pointing.
+
+| Do this | For |
+|---|---|
+| Trigger on a button | Press it. Held on − or +, it keeps going |
+| Trigger on the time line | Go to that moment |
+| Trigger anywhere else | Pause and play. With bare hands: pinch while pointing at the screen |
+| Hold the grip and move | Take the screen and put it where you like: higher, to the side, on the ceiling. It keeps facing you. The stick meanwhile moves it nearer or further |
+| Trigger on the screen and move | The same, for hands: pinch the screen and move |
+| Stick left and right | Skip 10 seconds |
+| Stick up and down | Size of the screen |
+| A or X | Settings |
+| B or Y | The screen back in front of you |
+
+Behind **Settings**:
+
+- **Screen.** Size, distance, and curve: from flat to a screen that bends around you.
+- **Room.** Dark, or **Your room**: you see your own room around the screen (passthrough), as bright or as dim as you set **Light**. Offered on headsets that can show the room, such as the Quest 3.
+- **Subtitles.** Below the screen, over the picture, or above the screen. Their size, and **Nearer**: how far before the screen they float. They are a sheet of their own, not part of the film's picture, so they stay sharp and do not get in the way of the film's depth. This works for text subtitles and for Blu-ray picture subtitles (PGS). In Jellyfin's own player, picture subtitles are found and moved the same way when the experimental rendering named above is on; subtitles the server has pressed into the picture cannot be moved.
+- **Swap the eyes.**
+
+What you set is remembered on the device.
 
 ## How the sync works
 
@@ -75,12 +103,12 @@ Test films with the frame number painted into the picture, Jellyfin 12.4, severa
 
 3D, read from the picture in the same way (Chromium, and WebKit, the engine of Safari): every pair shown had the right eye on the right side and both eyes from the same moment, also after skipping, while paused, and when joining in the middle.
 
-Real networks differ more. Real iPhones, headsets, 3D TVs and projectors have not been measured yet; the headset was an emulated Quest 3.
+Real networks differ more. Real iPhones, headsets, 3D TVs and projectors have not been measured yet; the headset was an emulated Quest 3. In it, every button of the board, the pointers, moving the screen, the curve, the room and the three subtitle places are checked by a test; how it feels on a real headset is not something a test can tell.
 
 ## Good to know
 
 - Playback happens on the plugin's own page, not in Jellyfin's player. What you watch there is not marked as watched, and the position is not saved to your account.
-- Styled (ASS) subtitles are shown as plain text. Picture subtitles (PGS, VOBSUB) are burned in by the server for the person who picks them, and only work with their own version.
+- Styled (ASS) subtitles are shown as plain text. Blu-ray picture subtitles (PGS) are fetched as they are and drawn by the page; the first time the server reads them out of the film, which takes a moment. DVD picture subtitles (VOBSUB) are pressed into the picture by the server for the person who picks them, and only work with their own version. The same goes for PGS on an iPhone, where Apple's full-screen player could not show them otherwise.
 - Guests play with the permissions of the person who started the party, for example whether the server may convert video.
 - The plugin creates an API key named "Better SyncPlay" to ask the server for streams. Guests never receive it.
 - If two versions are cut differently, one offset cannot fit the whole film. The page says so, and everyone can shift their own film by hand.
